@@ -95,65 +95,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <span className={`w-1 h-1 rounded-full bg-white mt-1 transition-opacity ${activeTab === 'home' ? 'opacity-100' : 'opacity-0'}`} />
           </button>
 
-          {/* 2. Search / Explore Tab */}
-          <button
-            type="button"
-            onClick={handleSearch}
-            className={`flex flex-col items-center justify-center w-12 h-11 rounded-full transition-all cursor-pointer ${
-              activeTab === 'search'
-                ? 'text-white scale-105'
-                : 'text-slate-400 hover:text-white active:scale-90'
-            }`}
-            title="Search & Explore"
-            aria-label="Search"
-          >
-            <svg className="w-6 h-6 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="21" y1="21" x2="16.5" y2="16.5" strokeWidth="2.5" />
-            </svg>
-            <span className={`w-1 h-1 rounded-full bg-white mt-1 transition-opacity ${activeTab === 'search' ? 'opacity-100' : 'opacity-0'}`} />
-          </button>
-
-          {/* 3. Friends Button */}
-          <button
-            type="button"
-            onClick={handleFriends}
-            className={`relative flex flex-col items-center justify-center w-12 h-11 rounded-full transition-all cursor-pointer ${
-              activeTab === 'friends'
-                ? 'text-[#00F0FF] scale-105'
-                : 'text-slate-400 hover:text-white active:scale-90'
-            }`}
-            title="Friends & Connections"
-            aria-label="Friends"
-          >
-            <div className="relative">
-              <span className="text-xl leading-none">👥</span>
-              {pendingRequestsCount > 0 && (
-                <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-[#FF2E93] text-white text-[8px] font-black flex items-center justify-center animate-pulse">
-                  {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
-                </span>
-              )}
-            </div>
-            <span className={`w-1 h-1 rounded-full bg-[#00F0FF] mt-1 transition-opacity ${activeTab === 'friends' ? 'opacity-100' : 'opacity-0'}`} />
-          </button>
-
-          {/* 4. Center Create (+) Button - Instagram Post Icon */}
-          <button
-            type="button"
-            onClick={handleCreate}
-            className="group relative flex items-center justify-center w-12 h-11 cursor-pointer transition-transform active:scale-90"
-            title="Add Your Spot"
-            aria-label="Create Pop"
-          >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#FF2E93] to-[#FF007F] hover:from-[#FF45A2] hover:to-[#FF1493] text-white flex items-center justify-center shadow-lg shadow-pink-500/30 group-hover:shadow-pink-500/60 transition-all border border-white/20">
-              <svg className="w-5 h-5 fill-none stroke-white stroke-2.5" viewBox="0 0 24 24">
-                <line x1="12" y1="6" x2="12" y2="18" strokeLinecap="round" />
-                <line x1="6" y1="12" x2="18" y2="12" strokeLinecap="round" />
-              </svg>
-            </div>
-          </button>
-
-          {/* 4. Stories Tab - Watch All Stories */}
+          {/* 2. Stories Tab */}
           <button
             type="button"
             onClick={handleStories}
@@ -176,7 +118,65 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <span className={`w-1 h-1 rounded-full bg-[#FF2E93] mt-1 transition-opacity ${activeTab === 'stories' || (activeTab as string) === 'reels' ? 'opacity-100' : 'opacity-0'}`} />
           </button>
 
-          {/* 5. Profile Tab */}
+          {/* 3. Center Create (+) Button */}
+          <button
+            type="button"
+            onClick={handleCreate}
+            className="group relative flex items-center justify-center w-12 h-11 cursor-pointer transition-transform active:scale-90"
+            title="Add Your Spot"
+            aria-label="Create Pop"
+          >
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#FF2E93] to-[#FF007F] hover:from-[#FF45A2] hover:to-[#FF1493] text-white flex items-center justify-center shadow-lg shadow-pink-500/30 group-hover:shadow-pink-500/60 transition-all border border-white/20">
+              <svg className="w-5 h-5 fill-none stroke-white stroke-2.5" viewBox="0 0 24 24">
+                <line x1="12" y1="6" x2="12" y2="18" strokeLinecap="round" />
+                <line x1="6" y1="12" x2="18" y2="12" strokeLinecap="round" />
+              </svg>
+            </div>
+          </button>
+
+          {/* 4. Friends Tab */}
+          <button
+            type="button"
+            onClick={handleFriends}
+            className={`relative flex flex-col items-center justify-center w-12 h-11 rounded-full transition-all cursor-pointer ${
+              activeTab === 'friends'
+                ? 'text-[#00F0FF] scale-105'
+                : 'text-slate-400 hover:text-white active:scale-90'
+            }`}
+            title="Friends & Connections"
+            aria-label="Friends"
+          >
+            <div className="relative">
+              <span className="text-xl leading-none">👥</span>
+              {pendingRequestsCount > 0 && (
+                <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-[#FF2E93] text-white text-[8px] font-black flex items-center justify-center animate-pulse">
+                  {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
+                </span>
+              )}
+            </div>
+            <span className={`w-1 h-1 rounded-full bg-[#00F0FF] mt-1 transition-opacity ${activeTab === 'friends' ? 'opacity-100' : 'opacity-0'}`} />
+          </button>
+
+          {/* 5. Search / Explore Tab */}
+          <button
+            type="button"
+            onClick={handleSearch}
+            className={`flex flex-col items-center justify-center w-12 h-11 rounded-full transition-all cursor-pointer ${
+              activeTab === 'search'
+                ? 'text-white scale-105'
+                : 'text-slate-400 hover:text-white active:scale-90'
+            }`}
+            title="Search & Explore"
+            aria-label="Search"
+          >
+            <svg className="w-6 h-6 stroke-current stroke-2 fill-none" viewBox="0 0 24 24">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.5" y2="16.5" strokeWidth="2.5" />
+            </svg>
+            <span className={`w-1 h-1 rounded-full bg-white mt-1 transition-opacity ${activeTab === 'search' ? 'opacity-100' : 'opacity-0'}`} />
+          </button>
+
+          {/* 6. My Account / Profile Tab */}
           <button
             type="button"
             onClick={handleProfile}
@@ -185,8 +185,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 ? 'text-white scale-105'
                 : 'text-slate-400 hover:text-white active:scale-90'
             }`}
-            title={currentUser ? `@${currentUser.username}` : 'Sign In / Profile'}
-            aria-label="Profile"
+            title={currentUser ? `@${currentUser.username}` : 'My Account'}
+            aria-label="My Account"
           >
             {currentUser ? (
               <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-[#FF2E93] to-purple-500 text-white flex items-center justify-center text-xs font-black shadow-xs ring-1 ring-white/40">
