@@ -119,6 +119,26 @@
       "ownedSpotIds": [],
       "followersCount": 0,
       "followingCount": 0
+    },
+    {
+      "id": "usr_1795983818240_0mud",
+      "email": "vivek@spotpop.in",
+      "username": "vivek",
+      "displayName": "Vivek",
+      "role": "user",
+      "passwordHash": "0fc617c36e48ff251183d90f7ee05b8d:3ad6714741300c1aec7b8ac6a55bfb9e218aeb02eca7dadce5d4dc5eb17e76f4ae027d83a352c9ebbca07d6ea96d041831209b9b01b363e57f08133b7efafae3",
+      "createdAt": "2026-11-29T20:23:38.315Z",
+      "ownedSpotIds": []
+    },
+    {
+      "id": "usr_1795983857789_5nc0",
+      "email": "vivek@gmail.com",
+      "username": "vivekr",
+      "displayName": "vivek",
+      "role": "user",
+      "passwordHash": "e804b6f4f8b569d45ab3c339bdbe9a60:3ad0133ce647cd272ab33b3a93ac8dd023c330a7d47d7d946df22c8485dece4fb63bcd4b671c421dfd67456731f9076e62afa4af34e8aca0e5dbd8910c9783f5",
+      "createdAt": "2026-11-29T20:24:17.856Z",
+      "ownedSpotIds": []
     }
   ],
   "spots": [
