@@ -30,16 +30,47 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   }
 }
 
-// Simple in-memory session token mapping
-const SESSIONS = new Map<string, string>(); // token -> userId
+// In-memory session store with cryptographically secure tokens and TTL
+interface SessionRecord {
+  userId: string;
+  createdAt: number;
+  expiresAt: number;
+}
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const SESSIONS = new Map<string, SessionRecord>();
+
+export function generateSessionToken(userId: string): string {
+  const token = `tok_${crypto.randomBytes(32).toString('hex')}`;
+  const now = Date.now();
+  SESSIONS.set(token, {
+    userId,
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS,
+  });
+  return token;
+}
+
+// Periodic cleanup of expired sessions every hour
+setInterval(() => {
+  const now = Date.now();
+  for (const [token, session] of SESSIONS.entries()) {
+    if (now > session.expiresAt) {
+      SESSIONS.delete(token);
+    }
+  }
+}, 3600000).unref();
 
 function getAuthenticatedUser(req: Request): User | null {
   const authHeader = req.headers.authorization;
   if (!authHeader) return null;
   const token = authHeader.replace(/^Bearer\s+/i, '');
-  const userId = SESSIONS.get(token);
-  if (!userId) return null;
-  return db.getUserById(userId) || null;
+  const session = SESSIONS.get(token);
+  if (!session) return null;
+  if (Date.now() > session.expiresAt) {
+    SESSIONS.delete(token);
+    return null;
+  }
+  return db.getUserById(session.userId) || null;
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
@@ -52,6 +83,70 @@ function requireAdmin(req: Request, res: Response, next: NextFunction) {
   }
   next();
 }
+
+// In-Memory Sliding-Window Rate Limiting Middleware
+export interface RateLimiterOptions {
+  windowMs: number;
+  max: number;
+  message?: string;
+}
+
+export function createRateLimiter(options: RateLimiterOptions) {
+  const { windowMs, max, message = 'Too many requests, please try again later.' } = options;
+  const requests = new Map<string, { count: number; resetTime: number }>();
+
+  // Periodic cleanup of stale IP records every 5 minutes
+  setInterval(() => {
+    const now = Date.now();
+    for (const [ip, record] of requests.entries()) {
+      if (now > record.resetTime) {
+        requests.delete(ip);
+      }
+    }
+  }, 300000).unref();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() || req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const record = requests.get(rawIp);
+
+    if (!record || now > record.resetTime) {
+      requests.set(rawIp, { count: 1, resetTime: now + windowMs });
+      res.setHeader('X-RateLimit-Limit', max);
+      res.setHeader('X-RateLimit-Remaining', max - 1);
+      res.setHeader('X-RateLimit-Reset', Math.ceil((now + windowMs) / 1000));
+      return next();
+    }
+
+    if (record.count >= max) {
+      const retryAfterSeconds = Math.ceil((record.resetTime - now) / 1000);
+      res.setHeader('Retry-After', retryAfterSeconds);
+      res.setHeader('X-RateLimit-Limit', max);
+      res.setHeader('X-RateLimit-Remaining', 0);
+      res.setHeader('X-RateLimit-Reset', Math.ceil(record.resetTime / 1000));
+      return res.status(429).json({ error: message, retryAfterSeconds });
+    }
+
+    record.count++;
+    res.setHeader('X-RateLimit-Limit', max);
+    res.setHeader('X-RateLimit-Remaining', Math.max(0, max - record.count));
+    res.setHeader('X-RateLimit-Reset', Math.ceil(record.resetTime / 1000));
+    next();
+  };
+}
+
+// Rate limiters for sensitive endpoints
+export const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // 20 attempts per 15 min
+  message: 'Too many authentication attempts. Please try again after 15 minutes.',
+});
+
+export const uploadRateLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 30, // 30 uploads per 10 min
+  message: 'Upload rate limit exceeded. Please try again after 10 minutes.',
+});
 
 function getViewerIdentifier(req: Request): string | undefined {
   const user = getAuthenticatedUser(req);
@@ -1138,7 +1233,7 @@ apiRouter.get('/activity', (req: Request, res: Response) => {
 
 // =================== AUTHENTICATION ===================
 
-apiRouter.post('/auth/register', (req: Request, res: Response) => {
+apiRouter.post('/auth/register', authRateLimiter, (req: Request, res: Response) => {
   try {
     const { email, username, displayName, password } = req.body;
     if (!email || !username || !displayName) {
@@ -1173,23 +1268,9 @@ apiRouter.post('/auth/register', (req: Request, res: Response) => {
       ownedSpotIds: [],
     };
 
-    // Attach any spots created with this name or username
-    const allSpots = db.getSpots();
-    for (const s of allSpots) {
-      if (
-        s.creatorName.toLowerCase() === newUser.displayName.toLowerCase() ||
-        s.creatorName.toLowerCase() === newUser.username.toLowerCase()
-      ) {
-        if (!newUser.ownedSpotIds.includes(s.id)) {
-          newUser.ownedSpotIds.push(s.id);
-        }
-      }
-    }
-
     db.addUser(newUser);
 
-    const token = `tok_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-    SESSIONS.set(token, newUser.id);
+    const token = generateSessionToken(newUser.id);
 
     res.json({ user: newUser, token });
   } catch (err: any) {
@@ -1197,7 +1278,7 @@ apiRouter.post('/auth/register', (req: Request, res: Response) => {
   }
 });
 
-apiRouter.post('/auth/login', (req: Request, res: Response) => {
+apiRouter.post('/auth/login', authRateLimiter, (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
     if (!email) {
@@ -1228,25 +1309,20 @@ apiRouter.post('/auth/login', (req: Request, res: Response) => {
       };
       db.addUser(user);
     } else {
-      // Validate credentials if user has a passwordHash
+      // Validate credentials: strictly reject unhashed accounts whether password was sent or omitted
       if (user.passwordHash) {
         if (!password || !verifyPassword(password, user.passwordHash)) {
           return res.status(401).json({ error: 'Incorrect password. Please check your credentials.' });
         }
-      } else if (password) {
-        // Safe first-time adoption: set password for legacy seed accounts
-        user.passwordHash = hashPassword(password);
+      } else {
+        return res.status(401).json({ error: 'This account does not have a password configured. Please contact administrator.' });
       }
     }
 
-    // Associate spots with creator name matching this user
+    // Strictly assign spot ownership by immutable ownerId, eliminating IDOR via creatorName
     const allSpots = db.getSpots();
     for (const s of allSpots) {
-      if (
-        s.ownerId === user.id ||
-        s.creatorName.toLowerCase() === user.displayName.toLowerCase() ||
-        s.creatorName.toLowerCase() === user.username.toLowerCase()
-      ) {
+      if (s.ownerId === user.id) {
         if (!user.ownedSpotIds.includes(s.id)) {
           user.ownedSpotIds.push(s.id);
         }
@@ -1254,8 +1330,7 @@ apiRouter.post('/auth/login', (req: Request, res: Response) => {
     }
     db.save();
 
-    const token = `tok_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-    SESSIONS.set(token, user.id);
+    const token = generateSessionToken(user.id);
 
     res.json({ user, token });
   } catch (err: any) {
@@ -1280,10 +1355,7 @@ apiRouter.get('/user/my-spots', (req: Request, res: Response) => {
     }
     const allSpots = db.getSpots();
     const mySpots = allSpots.filter(s =>
-      s.ownerId === user.id ||
-      user.ownedSpotIds?.includes(s.id) ||
-      s.creatorName.toLowerCase() === user.displayName.toLowerCase() ||
-      s.creatorName.toLowerCase() === user.username.toLowerCase()
+      s.ownerId === user.id || user.ownedSpotIds?.includes(s.id)
     );
     res.json({ spots: mySpots });
   } catch (err: any) {
@@ -1626,7 +1698,7 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
 });
 
 // High-performance image upload with deduplication, metadata stripping, WebP compression & object storage
-apiRouter.post('/upload', async (req: Request, res: Response) => {
+apiRouter.post('/upload', uploadRateLimiter, async (req: Request, res: Response) => {
   try {
     const { imageBase64, filename } = req.body;
     if (!imageBase64) {
@@ -1656,7 +1728,7 @@ apiRouter.post('/upload', async (req: Request, res: Response) => {
 
 // High-performance, isolated audio upload for Big Pop voice messages & sound clips
 // Strictly enforces max 15 seconds and max 500 KB limits
-apiRouter.post('/upload-audio', async (req: Request, res: Response) => {
+apiRouter.post('/upload-audio', uploadRateLimiter, async (req: Request, res: Response) => {
   try {
     const { audioBase64, duration, mimeType, type } = req.body;
     if (!audioBase64) {
@@ -1678,6 +1750,9 @@ apiRouter.post('/upload-audio', async (req: Request, res: Response) => {
     res.status(400).json({ error: err.message || 'Audio upload failed' });
   }
 });
+
+// Router-level RBAC guard for all /admin endpoints
+apiRouter.use('/admin', requireAdmin);
 
 // Admin endpoint: safely delete orphaned audio not referenced by any published Big Pop
 apiRouter.delete('/admin/clean-orphaned-audio', requireAdmin, (req: Request, res: Response) => {

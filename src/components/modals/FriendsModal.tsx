@@ -229,7 +229,8 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-base"
+            aria-label="Close"
           >
             ✕
           </button>
@@ -253,7 +254,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('friends')}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 min-h-[44px] py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeTab === 'friends'
                   ? 'bg-gradient-to-r from-[#FF2E93] to-[#E6007A] text-white shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -266,7 +267,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('requests')}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 relative ${
+              className={`flex-1 min-h-[44px] py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 relative ${
                 activeTab === 'requests'
                   ? 'bg-gradient-to-r from-[#00F0FF] to-[#0095F6] text-black shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -283,7 +284,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('feed')}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 min-h-[44px] py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeTab === 'feed'
                   ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -296,7 +297,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('discover')}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`flex-1 min-h-[44px] py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 activeTab === 'discover'
                   ? 'bg-gradient-to-r from-amber-500 to-pink-500 text-white shadow-md'
                   : 'text-slate-400 hover:text-white'

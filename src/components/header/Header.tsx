@@ -1,6 +1,7 @@
 import React from 'react';
 import { User, CanvasStats } from '../../types';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
 interface HeaderProps {
   stats?: CanvasStats | null;
@@ -49,10 +50,13 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Action Controls */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* PWA 1-Tap Install Button */}
+            <PWAInstallButton />
+
             {/* Search Trigger */}
             <button
               onClick={onOpenSearch}
-              className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
               title="Search spots, creators and tags"
               aria-label="Search"
             >
@@ -64,7 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Dedicated Friends Trigger */}
             <button
               onClick={onOpenFriends}
-              className="relative w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+              className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
               title="Friends & Connections"
               aria-label="Friends"
             >
@@ -79,7 +83,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Activity Bell Trigger */}
             <button
               onClick={onOpenActivity}
-              className="relative w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all"
+              className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all"
               title="Live Canvas Activity"
               aria-label="Activity Feed"
             >
@@ -97,7 +101,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* User Account / Login */}
             <button
               onClick={onOpenAccount}
-              className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all overflow-hidden"
+              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all overflow-hidden"
               title={currentUser ? currentUser.displayName : 'Sign In'}
               aria-label="Account"
             >
@@ -114,7 +118,7 @@ export const Header: React.FC<HeaderProps> = ({
             {currentUser?.role === 'admin' && (
               <button
                 onClick={onOpenAdmin}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider"
+                className="min-h-11 px-3 py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center justify-center cursor-pointer"
               >
                 Admin
               </button>

@@ -1,24 +1,48 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { Spot, CanvasStats, ProductTier, User } from './types';
 import { api } from './services/api';
 import { SpotCanvas } from './components/canvas/SpotCanvas';
 import { Header } from './components/header/Header';
 import { ExploreBar } from './components/explore/ExploreBar';
 import { BottomDock } from './components/dock/BottomDock';
-import { CreateSpotModal } from './components/modals/CreateSpotModal';
-import { SpotDetailModal } from './components/modals/SpotDetailModal';
-import { ViralShareKitModal } from './components/modals/ViralShareKitModal';
-import { SearchDrawer } from './components/modals/SearchDrawer';
-import { ActivityDrawer } from './components/modals/ActivityDrawer';
-import { CreatorProfileModal } from './components/modals/CreatorProfileModal';
-import { UserAccountModal } from './components/modals/UserAccountModal';
-import { AdminPanelModal } from './components/modals/AdminPanelModal';
-import { FriendsModal } from './components/modals/FriendsModal';
-import { PolicyModal } from './components/modals/PolicyModal';
-import { PopReelsModal as PopStoriesModal } from './components/reels/PopReelsModal';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { SpotPopLogo } from './components/brand/SpotPopLogo';
 import { useGlobalHorizontalScroll } from './hooks/useGlobalHorizontalScroll';
+
+// Lazy-loaded modal components for code-splitting & optimal initial bundle size
+const CreateSpotModal = lazy(() =>
+  import('./components/modals/CreateSpotModal').then(m => ({ default: m.CreateSpotModal }))
+);
+const SpotDetailModal = lazy(() =>
+  import('./components/modals/SpotDetailModal').then(m => ({ default: m.SpotDetailModal }))
+);
+const ViralShareKitModal = lazy(() =>
+  import('./components/modals/ViralShareKitModal').then(m => ({ default: m.ViralShareKitModal }))
+);
+const SearchDrawer = lazy(() =>
+  import('./components/modals/SearchDrawer').then(m => ({ default: m.SearchDrawer }))
+);
+const ActivityDrawer = lazy(() =>
+  import('./components/modals/ActivityDrawer').then(m => ({ default: m.ActivityDrawer }))
+);
+const CreatorProfileModal = lazy(() =>
+  import('./components/modals/CreatorProfileModal').then(m => ({ default: m.CreatorProfileModal }))
+);
+const UserAccountModal = lazy(() =>
+  import('./components/modals/UserAccountModal').then(m => ({ default: m.UserAccountModal }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/modals/AdminPanelModal').then(m => ({ default: m.AdminPanelModal }))
+);
+const FriendsModal = lazy(() =>
+  import('./components/modals/FriendsModal').then(m => ({ default: m.FriendsModal }))
+);
+const PolicyModal = lazy(() =>
+  import('./components/modals/PolicyModal').then(m => ({ default: m.PolicyModal }))
+);
+const PopStoriesModal = lazy(() =>
+  import('./components/reels/PopReelsModal').then(m => ({ default: m.PopReelsModal }))
+);
 
 export function App() {
   // Enable PC mouse wheel horizontal scrolling globally across all overflow-x-auto containers
@@ -482,9 +506,9 @@ export function App() {
         </button>
       </div>
 
-      {/* ================= MODALS & DRAWERS ================= */}
-
-      {/* Creation / Edit Modal */}
+      {/* ================= MODALS & DRAWERS (LAZY-LOADED) ================= */}
+      <Suspense fallback={null}>
+        {/* Creation / Edit Modal */}
       {isCreateModalOpen && (
         <CreateSpotModal
           isOpen={isCreateModalOpen}
@@ -517,6 +541,15 @@ export function App() {
         onEditSpot={handleEditSpot}
         onDeleteSpot={handleDeleteSpot}
         onRequireLogin={() => setIsAccountOpen(true)}
+        onStartCreate={() => {
+          setSelectedSpot(null);
+          handleStartCreate();
+        }}
+        onClaimNearby={(neighbor) => {
+          setSelectedSpot(null);
+          setTargetFocus({ x: neighbor.x + 190, y: neighbor.y, zoom: 1.25, timestamp: Date.now() });
+          handleStartCreate();
+        }}
         onFollowChange={(creatorName) => {
           setSpots(prev => prev.map(s => s.creatorName.toLowerCase() === creatorName.toLowerCase() ? { ...s, isLocked: false } : s));
           if (selectedSpot && selectedSpot.creatorName.toLowerCase() === creatorName.toLowerCase()) {
@@ -668,6 +701,7 @@ export function App() {
         onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
         onStartCreate={() => handleStartCreate()}
       />
+      </Suspense>
     </div>
   );
 }

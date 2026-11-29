@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import { Spot } from '../../types';
 import { api } from '../../services/api';
 import { SpotCard } from '../canvas/SpotCard';
@@ -30,10 +31,26 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
   const [activeFormat, setActiveFormat] = useState<ShareFormat>('story');
   const [copiedLink, setCopiedLink] = useState(false);
   const [isGeneratingDownload, setIsGeneratingDownload] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
+  const [includeQRCode, setIncludeQRCode] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   // Generate public link & short vanity display link
   const publicUrl = `${window.location.origin}?spot=${spot.slug || spot.id}`;
   const shortDisplayUrl = `spotpop.in/${spot.slug || spot.id}`;
+
+  // Pre-generate QR Code data URL when toggled
+  useEffect(() => {
+    if (includeQRCode && !qrDataUrl) {
+      QRCode.toDataURL(publicUrl, {
+        width: 240,
+        margin: 1,
+        color: { dark: '#090A0F', light: '#FFFFFF' },
+      })
+        .then((url) => setQrDataUrl(url))
+        .catch((err) => console.warn('QR Code generation error:', err));
+    }
+  }, [includeQRCode, publicUrl, qrDataUrl]);
 
   // Record share event
   const trackShare = () => {
@@ -48,31 +65,390 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  // Native Web Share
-  const handleNativeShare = async () => {
-    trackShare();
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `SpotPop — ${spot.creatorName}'s Spot`,
-          text: `I claimed my spot on the internet! 🌟 Check it out here:`,
-          url: publicUrl,
-        });
-      } catch (err) {
-        // User cancelled or unsupported
-      }
-    } else {
-      handleCopyLink();
-    }
-  };
-
-  // WhatsApp Share
+  // WhatsApp Share with viral invite call to action
   const handleWhatsAppShare = () => {
     trackShare();
     const text = encodeURIComponent(
-      `I claimed my spot on SPOTPOP! 🌟 Check it out here: ${publicUrl}`
+      `I claimed my spot on SPOTPOP! 🌟 Check out my card and claim yours next to mine: ${publicUrl}`
     );
     window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+  };
+
+  // Common high-resolution canvas renderer
+  const renderCardCanvas = async (fmt: ShareFormat, withQR: boolean): Promise<HTMLCanvasElement | null> => {
+    if (document.fonts) {
+      await document.fonts.ready;
+    }
+
+    const cfg = FORMATS[fmt];
+    const canvas = document.createElement('canvas');
+    canvas.width = cfg.width;
+    canvas.height = cfg.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const W = cfg.width;
+    const H = cfg.height;
+
+    // 1. Deep cinematic background gradient
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#10131F');
+    bgGrad.addColorStop(0.4, '#0B0D15');
+    bgGrad.addColorStop(0.8, '#06070B');
+    bgGrad.addColorStop(1, '#030406');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Sunset & neon ambient glows in corners
+    const sunsetGlow = ctx.createRadialGradient(0, 0, 80, 0, 0, W * 0.7);
+    sunsetGlow.addColorStop(0, 'rgba(255, 115, 0, 0.32)');
+    sunsetGlow.addColorStop(0.5, 'rgba(255, 46, 147, 0.18)');
+    sunsetGlow.addColorStop(1, 'transparent');
+    ctx.fillStyle = sunsetGlow;
+    ctx.fillRect(0, 0, W, H);
+
+    const purpleGlow = ctx.createRadialGradient(W, H, 100, W, H, W * 0.75);
+    purpleGlow.addColorStop(0, 'rgba(168, 85, 247, 0.35)');
+    purpleGlow.addColorStop(0.5, 'rgba(255, 46, 147, 0.22)');
+    purpleGlow.addColorStop(1, 'transparent');
+    ctx.fillStyle = purpleGlow;
+    ctx.fillRect(0, 0, W, H);
+
+    // 3. Top Header: SP Sticky Note Emblem + SpotPop Brand Logo
+    const headerY = H > 1400 ? 160 : 110;
+
+    ctx.save();
+    const logoX = W / 2 - 135;
+    const logoY = headerY - 32;
+    const logoSize = 64;
+
+    ctx.translate(logoX + logoSize / 2, logoY + logoSize / 2);
+    ctx.rotate(-0.09); // -5.5 deg
+
+    ctx.fillStyle = '#FF1493';
+    ctx.beginPath();
+    ctx.roundRect(-logoSize / 2, -logoSize / 2, logoSize, logoSize, 12);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFB3D4';
+    ctx.beginPath();
+    ctx.moveTo(logoSize / 2 - 16, logoSize / 2);
+    ctx.lineTo(logoSize / 2, logoSize / 2 - 16);
+    ctx.lineTo(logoSize / 2 - 16, logoSize / 2 - 16);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 224, 237, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(-14, -logoSize / 2 - 6, 28, 12, 3);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 30px Outfit, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SP', 0, 3);
+    ctx.restore();
+
+    ctx.font = '900 68px Outfit, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('Spot', W / 2 - 55, headerY + 12);
+
+    ctx.fillStyle = '#FF1493';
+    ctx.fillText('Pop', W / 2 + 80, headerY + 12);
+
+    // 4. Headline: "I Claimed My Spot on the Internet!"
+    const titleY = headerY + 110;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 88px Caveat, cursive';
+    ctx.fillText('I Claimed My', W / 2, titleY);
+    ctx.fillText('Spot on the Internet!', W / 2, titleY + 95);
+
+    ctx.strokeStyle = '#FF2E93';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 270, titleY + 125);
+    ctx.quadraticCurveTo(W / 2, titleY + 112, W / 2 + 280, titleY + 122);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 + 370, titleY - 40);
+    ctx.lineTo(W / 2 + 420, titleY - 75);
+    ctx.moveTo(W / 2 + 395, titleY - 15);
+    ctx.lineTo(W / 2 + 445, titleY - 40);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.fillText('✧', W / 2 - 380, titleY + 20);
+    ctx.restore();
+
+    // 5. Center: The User's Spot Card
+    const spotW = 600;
+    const spotH = spot.tier === 'big_pop' ? 720 : 600;
+    const spotX = (W - spotW) / 2;
+    const spotY = H > 1400 ? 520 : 410;
+
+    ctx.save();
+    const rotDeg = -1.8;
+    ctx.translate(W / 2, spotY + spotH / 2);
+    ctx.rotate((rotDeg * Math.PI) / 180);
+    ctx.translate(-W / 2, -(spotY + spotH / 2));
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+    ctx.shadowBlur = 55;
+    ctx.shadowOffsetY = 28;
+
+    ctx.fillStyle = spot.shape === 'polaroid' ? '#FFFFFF' : spot.background || '#FEF08A';
+    ctx.beginPath();
+    ctx.roundRect(spotX, spotY, spotW, spotH, 12);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W / 2, spotY + spotH / 2);
+    ctx.rotate((rotDeg * Math.PI) / 180);
+    ctx.translate(-W / 2, -(spotY + spotH / 2));
+
+    const pad = 28;
+    const photoSize = spotW - pad * 2;
+    if (spot.content.imageUrl) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      await new Promise((res) => {
+        img.onload = res;
+        img.onerror = res;
+        img.src = spot.content.imageUrl!;
+      });
+      if (img.complete && img.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(spotX + pad, spotY + pad, photoSize, photoSize, 4);
+        ctx.clip();
+        ctx.drawImage(img, spotX + pad, spotY + pad, photoSize, photoSize);
+        ctx.restore();
+      }
+    }
+
+    if (spot.content.drawingData) {
+      const drawImg = new Image();
+      drawImg.crossOrigin = 'anonymous';
+      await new Promise((res) => {
+        drawImg.onload = res;
+        drawImg.onerror = res;
+        drawImg.src = spot.content.drawingData!;
+      });
+      if (drawImg.complete && drawImg.naturalWidth > 0) {
+        ctx.drawImage(drawImg, spotX + pad, spotY + pad, photoSize, photoSize);
+      }
+    }
+
+    ctx.fillStyle = spot.content.textColor || (spot.shape === 'polaroid' ? '#111827' : '#1E293B');
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 54px Caveat, cursive';
+    const textCenterY = spot.content.imageUrl ? spotY + pad + photoSize + 60 : spotY + spotH * 0.42;
+    ctx.fillText(spot.content.headline || spot.creatorName, W / 2, textCenterY);
+
+    if (spot.content.text) {
+      ctx.font = '36px Caveat, cursive';
+      ctx.fillStyle = spot.content.textColor || (spot.shape === 'polaroid' ? '#4B5563' : '#334155');
+      ctx.fillText(spot.content.text, W / 2, textCenterY + 48);
+    }
+
+    ctx.font = '26px Plus Jakarta Sans, sans-serif';
+    ctx.fillStyle = spot.content.textColor || '#6B7280';
+    ctx.fillText(`${spot.creatorName} ♡`, W / 2, textCenterY + 92);
+
+    ctx.fillStyle = 'rgba(235, 230, 215, 0.78)';
+    ctx.shadowColor = 'rgba(0,0,0,0.18)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - 80, spotY - 18, 160, 36, 3);
+    ctx.fill();
+    ctx.restore();
+
+    // 6. Whimsical Doodles around the Card
+    ctx.save();
+    ctx.font = '64px sans-serif';
+    ctx.fillText('✈️', spotX - 85, spotY + spotH * 0.5);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(spotX - 45, spotY + spotH * 0.52);
+    ctx.bezierCurveTo(spotX - 110, spotY + spotH * 0.65, spotX - 60, spotY + spotH * 0.75, spotX - 40, spotY + spotH * 0.85);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FB7185';
+    ctx.font = 'bold 50px Caveat, cursive';
+    ctx.fillText('♡', spotX + spotW - 5, spotY + 30);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    const arrX = spotX + spotW + 15;
+    const arrY = spotY + spotH - 30;
+    ctx.moveTo(arrX - 20, arrY - 80);
+    ctx.quadraticCurveTo(arrX + 35, arrY - 20, arrX - 35, arrY + 40);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(arrX - 50, arrY + 20);
+    ctx.lineTo(arrX - 35, arrY + 42);
+    ctx.lineTo(arrX - 15, arrY + 30);
+    ctx.stroke();
+    ctx.restore();
+
+    // 7. Bottom CTA: Torn Paper Note + Neon Link Pill + Optional QR Stamp
+    const ctaY = H > 1400 ? H - 340 : H - 260;
+
+    // Optional QR Code Stamp
+    if (withQR) {
+      try {
+        const qrUrl = await QRCode.toDataURL(publicUrl, {
+          width: 240,
+          margin: 1,
+          color: { dark: '#090A0F', light: '#FFFFFF' },
+        });
+        const qrImg = new Image();
+        await new Promise((res) => {
+          qrImg.onload = res;
+          qrImg.onerror = res;
+          qrImg.src = qrUrl;
+        });
+        if (qrImg.complete && qrImg.naturalWidth > 0) {
+          const qrSize = 120;
+          const qrX = W / 2 - qrSize / 2;
+          const qrY = ctaY - qrSize - 16;
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 6;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.roundRect(qrX - 8, qrY - 8, qrSize + 16, qrSize + 16, 10);
+          ctx.fill();
+          ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+          ctx.restore();
+        }
+      } catch (e) {
+        console.warn('QR render error:', e);
+      }
+    }
+
+    // Yellow Torn Paper Note
+    ctx.save();
+    ctx.translate(W / 2, ctaY);
+    ctx.rotate((-2.2 * Math.PI) / 180);
+    ctx.translate(-W / 2, -ctaY);
+
+    const noteW = 480;
+    const noteH = 115;
+    const noteX = (W - noteW) / 2;
+
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 12;
+
+    ctx.fillStyle = '#FEF08A';
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(noteX, ctaY, noteW, noteH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowColor = 'transparent';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#18181B';
+    ctx.font = 'bold 40px Caveat, cursive';
+    ctx.fillText('Find My Spot on', W / 2, ctaY + 48);
+
+    ctx.font = '900 48px Outfit, sans-serif';
+    ctx.fillStyle = '#090A0F';
+    ctx.fillText('Spot', W / 2 - 44, ctaY + 96);
+    ctx.fillStyle = '#FF2E93';
+    ctx.fillText('Pop!', W / 2 + 52, ctaY + 96);
+    ctx.restore();
+
+    // Neon Link Pill
+    const pillY = ctaY + 145;
+    const pillW = 600;
+    const pillH = 76;
+    const pillX = (W - pillW) / 2;
+
+    ctx.save();
+    ctx.shadowColor = '#FF2E93';
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = 'rgba(9, 10, 15, 0.95)';
+    ctx.strokeStyle = '#FF2E93';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 38);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowColor = 'transparent';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 32px monospace';
+    ctx.fillStyle = '#FBCFE8';
+    ctx.fillText(`🔗 ${shortDisplayUrl}`, W / 2, pillY + 49);
+    ctx.restore();
+
+    return canvas;
+  };
+
+  // Web Share API with Web Share Level 2 file attachment support
+  const handleNativeShare = async () => {
+    trackShare();
+    if (!navigator.share) {
+      handleCopyLink();
+      return;
+    }
+
+    setIsSharing(true);
+    try {
+      const shareTitle = `SpotPop — ${spot.creatorName}'s Spot`;
+      const shareText = `I claimed my spot on SPOTPOP! 🌟 Check out my card and claim yours next to mine: ${publicUrl}`;
+
+      const canvas = await renderCardCanvas(activeFormat, includeQRCode);
+      if (canvas && navigator.canShare) {
+        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+        if (blob) {
+          const file = new File([blob], `spotpop_${spot.slug || spot.id}_${activeFormat}.png`, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: shareTitle,
+              text: shareText,
+            });
+            return;
+          }
+        }
+      }
+
+      // Fallback to text & URL share
+      await navigator.share({
+        title: shareTitle,
+        text: `I claimed my spot on SPOTPOP! 🌟 Check out my card and claim yours next to mine:`,
+        url: publicUrl,
+      });
+    } catch (err) {
+      // User cancelled or unsupported
+    } finally {
+      setIsSharing(false);
+    }
   };
 
   // Download high-resolution PNG rendering matching the aesthetic story style
@@ -81,330 +457,9 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
     trackShare();
 
     try {
-      if (document.fonts) {
-        await document.fonts.ready;
-      }
+      const canvas = await renderCardCanvas(activeFormat, includeQRCode);
+      if (!canvas) return;
 
-      const cfg = FORMATS[activeFormat];
-      const canvas = document.createElement('canvas');
-      canvas.width = cfg.width;
-      canvas.height = cfg.height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const W = cfg.width;
-      const H = cfg.height;
-
-      // 1. Deep cinematic background gradient
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      bgGrad.addColorStop(0, '#10131F');
-      bgGrad.addColorStop(0.4, '#0B0D15');
-      bgGrad.addColorStop(0.8, '#06070B');
-      bgGrad.addColorStop(1, '#030406');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
-
-      // 2. Sunset & neon ambient glows in corners
-      // Top-left sunset glow
-      const sunsetGlow = ctx.createRadialGradient(0, 0, 80, 0, 0, W * 0.7);
-      sunsetGlow.addColorStop(0, 'rgba(255, 115, 0, 0.32)');
-      sunsetGlow.addColorStop(0.5, 'rgba(255, 46, 147, 0.18)');
-      sunsetGlow.addColorStop(1, 'transparent');
-      ctx.fillStyle = sunsetGlow;
-      ctx.fillRect(0, 0, W, H);
-
-      // Bottom-right purple/magenta glow
-      const purpleGlow = ctx.createRadialGradient(W, H, 100, W, H, W * 0.75);
-      purpleGlow.addColorStop(0, 'rgba(168, 85, 247, 0.35)');
-      purpleGlow.addColorStop(0.5, 'rgba(255, 46, 147, 0.22)');
-      purpleGlow.addColorStop(1, 'transparent');
-      ctx.fillStyle = purpleGlow;
-      ctx.fillRect(0, 0, W, H);
-
-      // 3. Top Header: SP Sticky Note Emblem + SpotPop Brand Logo
-      const headerY = H > 1400 ? 160 : 110;
-
-      // Draw SP sticky note emblem on canvas
-      ctx.save();
-      const logoX = W / 2 - 135;
-      const logoY = headerY - 32;
-      const logoSize = 64;
-
-      ctx.translate(logoX + logoSize / 2, logoY + logoSize / 2);
-      ctx.rotate(-0.09); // -5.5 deg
-
-      // Sticky note body
-      ctx.fillStyle = '#FF1493';
-      ctx.beginPath();
-      ctx.roundRect(-logoSize / 2, -logoSize / 2, logoSize, logoSize, 12);
-      ctx.fill();
-
-      // Folded corner
-      ctx.fillStyle = '#FFB3D4';
-      ctx.beginPath();
-      ctx.moveTo(logoSize / 2 - 16, logoSize / 2);
-      ctx.lineTo(logoSize / 2, logoSize / 2 - 16);
-      ctx.lineTo(logoSize / 2 - 16, logoSize / 2 - 16);
-      ctx.closePath();
-      ctx.fill();
-
-      // Translucent Tape at top
-      ctx.fillStyle = 'rgba(255, 224, 237, 0.85)';
-      ctx.beginPath();
-      ctx.roundRect(-14, -logoSize / 2 - 6, 28, 12, 3);
-      ctx.fill();
-
-      // "SP" letters
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 30px Outfit, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('SP', 0, 3);
-      ctx.restore();
-
-      // SpotPop Brand typography
-      ctx.font = '900 68px Outfit, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText('Spot', W / 2 - 55, headerY + 12);
-
-      ctx.fillStyle = '#FF1493';
-      ctx.fillText('Pop', W / 2 + 80, headerY + 12);
-
-      // 4. Headline: "I Claimed My Spot on the Internet!"
-      const titleY = headerY + 110;
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 88px Caveat, cursive';
-      ctx.fillText('I Claimed My', W / 2, titleY);
-      ctx.fillText('Spot on the Internet!', W / 2, titleY + 95);
-
-      // Hot pink underline brush stroke
-      ctx.strokeStyle = '#FF2E93';
-      ctx.lineWidth = 9;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(W / 2 - 270, titleY + 125);
-      ctx.quadraticCurveTo(W / 2, titleY + 112, W / 2 + 280, titleY + 122);
-      ctx.stroke();
-
-      // Yellow accent rays top-right
-      ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 7;
-      ctx.beginPath();
-      ctx.moveTo(W / 2 + 370, titleY - 40);
-      ctx.lineTo(W / 2 + 420, titleY - 75);
-      ctx.moveTo(W / 2 + 395, titleY - 15);
-      ctx.lineTo(W / 2 + 445, titleY - 40);
-      ctx.stroke();
-
-      // Sparkle star on left
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 40px sans-serif';
-      ctx.fillText('✧', W / 2 - 380, titleY + 20);
-      ctx.restore();
-
-      // 5. Center: The User's Spot Card
-      const spotW = 600;
-      const spotH = spot.tier === 'big_pop' ? 720 : 600;
-      const spotX = (W - spotW) / 2;
-      const spotY = H > 1400 ? 520 : 410;
-
-      ctx.save();
-      // Slight organic tilt
-      const rotDeg = -1.8;
-      ctx.translate(W / 2, spotY + spotH / 2);
-      ctx.rotate((rotDeg * Math.PI) / 180);
-      ctx.translate(-W / 2, -(spotY + spotH / 2));
-
-      // Card Drop Shadow
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-      ctx.shadowBlur = 55;
-      ctx.shadowOffsetY = 28;
-
-      // Card Background
-      ctx.fillStyle = spot.shape === 'polaroid' ? '#FFFFFF' : spot.background || '#FEF08A';
-      ctx.beginPath();
-      ctx.roundRect(spotX, spotY, spotW, spotH, 12);
-      ctx.fill();
-      ctx.restore();
-
-      // Re-apply rotation context for contents
-      ctx.save();
-      ctx.translate(W / 2, spotY + spotH / 2);
-      ctx.rotate((rotDeg * Math.PI) / 180);
-      ctx.translate(-W / 2, -(spotY + spotH / 2));
-
-      // Polaroid photo image if present
-      const pad = 28;
-      const photoSize = spotW - pad * 2;
-      if (spot.content.imageUrl) {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        await new Promise((res) => {
-          img.onload = res;
-          img.onerror = res;
-          img.src = spot.content.imageUrl!;
-        });
-        if (img.complete && img.naturalWidth > 0) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(spotX + pad, spotY + pad, photoSize, photoSize, 4);
-          ctx.clip();
-          ctx.drawImage(img, spotX + pad, spotY + pad, photoSize, photoSize);
-          ctx.restore();
-        }
-      }
-
-      // Drawing layer if present
-      if (spot.content.drawingData) {
-        const drawImg = new Image();
-        drawImg.crossOrigin = 'anonymous';
-        await new Promise((res) => {
-          drawImg.onload = res;
-          drawImg.onerror = res;
-          drawImg.src = spot.content.drawingData!;
-        });
-        if (drawImg.complete && drawImg.naturalWidth > 0) {
-          ctx.drawImage(drawImg, spotX + pad, spotY + pad, photoSize, photoSize);
-        }
-      }
-
-      // Card Headline
-      ctx.fillStyle = spot.content.textColor || (spot.shape === 'polaroid' ? '#111827' : '#1E293B');
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 54px Caveat, cursive';
-      const textCenterY = spot.content.imageUrl ? spotY + pad + photoSize + 60 : spotY + spotH * 0.42;
-      ctx.fillText(spot.content.headline || spot.creatorName, W / 2, textCenterY);
-
-      // Card Subtext
-      if (spot.content.text) {
-        ctx.font = '36px Caveat, cursive';
-        ctx.fillStyle = spot.content.textColor || (spot.shape === 'polaroid' ? '#4B5563' : '#334155');
-        ctx.fillText(spot.content.text, W / 2, textCenterY + 48);
-      }
-
-      // Card Author
-      ctx.font = '26px Plus Jakarta Sans, sans-serif';
-      ctx.fillStyle = spot.content.textColor || '#6B7280';
-      ctx.fillText(`${spot.creatorName} ♡`, W / 2, textCenterY + 92);
-
-      // Top Scotch Tape Accent
-      ctx.fillStyle = 'rgba(235, 230, 215, 0.78)';
-      ctx.shadowColor = 'rgba(0,0,0,0.18)';
-      ctx.shadowBlur = 10;
-      ctx.shadowOffsetY = 4;
-      ctx.beginPath();
-      ctx.roundRect(W / 2 - 80, spotY - 18, 160, 36, 3);
-      ctx.fill();
-      ctx.restore();
-
-      // 6. Whimsical Doodles around the Card
-      ctx.save();
-      // Paper plane on left
-      ctx.font = '64px sans-serif';
-      ctx.fillText('✈️', spotX - 85, spotY + spotH * 0.5);
-
-      // Dashed trail for paper plane
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.moveTo(spotX - 45, spotY + spotH * 0.52);
-      ctx.bezierCurveTo(spotX - 110, spotY + spotH * 0.65, spotX - 60, spotY + spotH * 0.75, spotX - 40, spotY + spotH * 0.85);
-      ctx.stroke();
-
-      // Doodle Pink Heart top-right
-      ctx.fillStyle = '#FB7185';
-      ctx.font = 'bold 50px Caveat, cursive';
-      ctx.fillText('♡', spotX + spotW - 5, spotY + 30);
-
-      // Curved hand-drawn arrow pointing down on bottom-right
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      const arrX = spotX + spotW + 15;
-      const arrY = spotY + spotH - 30;
-      ctx.moveTo(arrX - 20, arrY - 80);
-      ctx.quadraticCurveTo(arrX + 35, arrY - 20, arrX - 35, arrY + 40);
-      ctx.stroke();
-
-      // Arrow head
-      ctx.beginPath();
-      ctx.moveTo(arrX - 50, arrY + 20);
-      ctx.lineTo(arrX - 35, arrY + 42);
-      ctx.lineTo(arrX - 15, arrY + 30);
-      ctx.stroke();
-      ctx.restore();
-
-      // 7. Bottom CTA: Torn Paper Note + Neon Link Pill (NO QR CODE!)
-      const ctaY = H > 1400 ? H - 340 : H - 260;
-
-      // Yellow Torn Paper Note
-      ctx.save();
-      ctx.translate(W / 2, ctaY);
-      ctx.rotate((-2.2 * Math.PI) / 180);
-      ctx.translate(-W / 2, -ctaY);
-
-      const noteW = 480;
-      const noteH = 115;
-      const noteX = (W - noteW) / 2;
-
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetY = 12;
-
-      ctx.fillStyle = '#FEF08A';
-      ctx.strokeStyle = '#FDE047';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(noteX, ctaY, noteW, noteH, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.shadowColor = 'transparent';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#18181B';
-      ctx.font = 'bold 40px Caveat, cursive';
-      ctx.fillText('Find My Spot on', W / 2, ctaY + 48);
-
-      ctx.font = '900 48px Outfit, sans-serif';
-      ctx.fillStyle = '#090A0F';
-      ctx.fillText('Spot', W / 2 - 44, ctaY + 96);
-      ctx.fillStyle = '#FF2E93';
-      ctx.fillText('Pop!', W / 2 + 52, ctaY + 96);
-      ctx.restore();
-
-      // Neon Link Pill
-      const pillY = ctaY + 145;
-      const pillW = 600;
-      const pillH = 76;
-      const pillX = (W - pillW) / 2;
-
-      ctx.save();
-      // Glowing neon border
-      ctx.shadowColor = '#FF2E93';
-      ctx.shadowBlur = 28;
-      ctx.fillStyle = 'rgba(9, 10, 15, 0.95)';
-      ctx.strokeStyle = '#FF2E93';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(pillX, pillY, pillW, pillH, 38);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.shadowColor = 'transparent';
-      ctx.textAlign = 'center';
-      ctx.font = 'bold 32px monospace';
-      ctx.fillStyle = '#FBCFE8';
-      ctx.fillText(`🔗 ${shortDisplayUrl}`, W / 2, pillY + 49);
-      ctx.restore();
-
-      // 8. Download trigger
       const link = document.createElement('a');
       link.download = `spotpop_${spot.slug || spot.id}_${activeFormat}.png`;
       link.href = canvas.toDataURL('image/png');
@@ -437,9 +492,9 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
           </button>
         </div>
 
-        {/* Format Selector Pills */}
-        <div className="p-3 bg-white/5 border-b border-white/10">
-          <HorizontalScroll className="gap-1.5">
+        {/* Format Selector Pills & QR Code Toggle */}
+        <div className="p-3 bg-white/5 border-b border-white/10 flex items-center justify-between gap-2">
+          <HorizontalScroll className="gap-1.5 flex-1 min-w-0">
             {(Object.keys(FORMATS) as ShareFormat[]).map((fmt) => (
               <button
                 key={fmt}
@@ -454,6 +509,19 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
               </button>
             ))}
           </HorizontalScroll>
+
+          <button
+            type="button"
+            onClick={() => setIncludeQRCode((prev) => !prev)}
+            className={`py-1.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0 flex items-center gap-1.5 ${
+              includeQRCode
+                ? 'bg-[#00F0FF] text-black shadow-md font-bold'
+                : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 border border-white/10'
+            }`}
+            title="Toggle QR Code stamp for easy camera scanning"
+          >
+            <span>{includeQRCode ? '🔳 QR: ON' : '🔲 Add QR'}</span>
+          </button>
         </div>
 
         {/* Visual Live Preview Card (Matching Reference: No QR Code, Viral Story Aesthetic) */}
@@ -533,8 +601,14 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
               />
             </div>
 
-            {/* Bottom: Torn Paper Callout & Neon Link Pill (NO QR CODE!) */}
-            <div className="z-10 flex flex-col items-center gap-2 pb-1 w-full">
+            {/* Bottom: Torn Paper Callout, Optional QR Stamp & Neon Link Pill */}
+            <div className="z-10 flex flex-col items-center gap-1.5 pb-1 w-full">
+              {includeQRCode && qrDataUrl && (
+                <div className="p-1.5 rounded-xl bg-white shadow-xl border border-white/30 flex items-center justify-center animate-fade-in -rotate-1">
+                  <img src={qrDataUrl} alt="Spot QR Code" className="w-14 h-14 rounded" />
+                </div>
+              )}
+
               {/* Yellow Torn Paper Note */}
               <div className="px-3.5 py-1 rounded-sm bg-[#FEF08A] text-black shadow-lg -rotate-2 border border-yellow-300 font-caveat text-sm font-black leading-tight flex items-center gap-1.5">
                 <span>Find My Spot on</span>
@@ -573,7 +647,7 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
           <button
             onClick={handleDownloadImage}
             disabled={isGeneratingDownload}
-            className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+            className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {isGeneratingDownload ? (
               <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
@@ -593,9 +667,14 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
           {/* Native Share */}
           <button
             onClick={handleNativeShare}
-            className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#FF2E93] to-[#E6007A] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-lg shadow-pink-500/25 cursor-pointer"
+            disabled={isSharing}
+            className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#FF2E93] to-[#E6007A] text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-lg shadow-pink-500/25 cursor-pointer disabled:opacity-75"
           >
-            <span>📤 Share Spot</span>
+            {isSharing ? (
+              <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+            ) : (
+              <span>📤 Share Spot</span>
+            )}
           </button>
         </div>
       </div>

@@ -781,13 +781,43 @@ class Database {
     return fresh;
   }
 
+  private saveDebounceTimer: NodeJS.Timeout | null = null;
+  private pendingDirty: boolean = false;
+
+  public saveDebounced(delayMs: number = 2000): void {
+    if (!this.isPersistent) return;
+    this.pendingDirty = true;
+    if (this.saveDebounceTimer) return;
+    this.saveDebounceTimer = setTimeout(() => {
+      this.saveDebounceTimer = null;
+      if (this.pendingDirty) {
+        this.save();
+      }
+    }, delayMs);
+  }
+
   public save(data?: DatabaseSchema) {
     if (!this.isPersistent) return;
+    if (this.saveDebounceTimer) {
+      clearTimeout(this.saveDebounceTimer);
+      this.saveDebounceTimer = null;
+    }
+    this.pendingDirty = false;
     try {
       const payload = JSON.stringify(data || this.data, null, 2);
       const tmpFile = `${DB_FILE}.tmp.${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       fs.writeFileSync(tmpFile, payload, 'utf-8');
-      fs.renameSync(tmpFile, DB_FILE);
+      try {
+        fs.renameSync(tmpFile, DB_FILE);
+      } catch (renameErr: any) {
+        // Resilient fallback for Windows EPERM / EBUSY file-lock contention
+        if (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY') {
+          fs.copyFileSync(tmpFile, DB_FILE);
+          try { fs.unlinkSync(tmpFile); } catch {}
+        } else {
+          throw renameErr;
+        }
+      }
     } catch (e) {
       console.error('Error writing db file', e);
     }
@@ -1129,7 +1159,7 @@ class Database {
     const spot = this.data.spots.find(s => s.id === id);
     if (spot) {
       spot.viewsCount = (spot.viewsCount || 0) + 1;
-      this.save();
+      this.saveDebounced(2500);
       return spot;
     }
     return null;
@@ -1400,11 +1430,11 @@ class Database {
   }
 
   getUserByUsername(username: string): User | undefined {
-    return this.data.users.find(u => u.username.toLowerCase() === username.toLowerCase());
+    return this.data.users.find(u => u.username?.toLowerCase() === username.toLowerCase());
   }
 
   getUserByEmail(email: string): User | undefined {
-    return this.data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    return this.data.users.find(u => u.email?.toLowerCase() === email.toLowerCase());
   }
 
   addUser(user: User): User {

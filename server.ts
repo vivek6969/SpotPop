@@ -36,9 +36,20 @@ async function startServer() {
     fs.mkdirSync(uploadsPath, { recursive: true });
   }
 
+  const HASH_REGEX = /^[a-f0-9]{12,64}$/i;
+  const ALLOWED_IMAGE_EXTENSIONS = ['.webp', '.gif', '.jpg', '.jpeg', '.png'];
+  const ALLOWED_AUDIO_EXTENSIONS = ['.webm', '.m4a', '.ogg', '.mp3', '.wav'];
+
   // Intercept any request for an animated GIF asset requested as a static webp variant (e.g. from legacy caches)
   app.get('/uploads/images/:hash/:variant.webp', (req, res, next) => {
-    const { hash } = req.params;
+    const { hash, variant } = req.params;
+    if (!HASH_REGEX.test(hash)) {
+      return res.status(400).json({ error: 'Invalid asset hash format' });
+    }
+    const cleanVariant = path.basename(variant);
+    if (cleanVariant !== variant || variant.includes('..')) {
+      return res.status(400).json({ error: 'Invalid variant parameter' });
+    }
     const animPath = path.resolve(uploadsPath, 'images', hash, 'animated.gif');
     const origPath = path.resolve(uploadsPath, 'images', hash, 'original.gif');
     if (fs.existsSync(animPath)) {
@@ -50,6 +61,28 @@ async function startServer() {
       res.setHeader('Content-Type', 'image/gif');
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       return res.sendFile(origPath);
+    }
+    next();
+  });
+
+  // Strict route for serving audio uploads with path traversal protection
+  app.get('/uploads/audio/:file', (req, res, next) => {
+    const { file } = req.params;
+    const cleanFile = path.basename(file);
+    const ext = path.extname(cleanFile).toLowerCase();
+    if (cleanFile !== file || file.includes('..') || !ALLOWED_AUDIO_EXTENSIONS.includes(ext) || !cleanFile.startsWith('aud_')) {
+      return res.status(400).json({ error: 'Invalid audio asset request' });
+    }
+    const audioDir = path.resolve(uploadsPath, 'audio');
+    const audioPath = path.resolve(audioDir, cleanFile);
+    if (!audioPath.startsWith(audioDir)) {
+      return res.status(400).json({ error: 'Access denied' });
+    }
+    if (fs.existsSync(audioPath)) {
+      const mime = ext === '.webm' ? 'audio/webm' : ext === '.mp3' ? 'audio/mpeg' : ext === '.ogg' ? 'audio/ogg' : 'audio/mp4';
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.sendFile(audioPath);
     }
     next();
   });
@@ -83,12 +116,24 @@ async function startServer() {
 
   app.get('/uploads/images/:hash/:file', (req, res) => {
     const { hash, file } = req.params;
-    const requestedPath = path.resolve(uploadsPath, 'images', hash, file);
+    if (!HASH_REGEX.test(hash)) {
+      return res.status(400).json({ error: 'Invalid asset hash format' });
+    }
+    const cleanFile = path.basename(file);
+    const ext = path.extname(cleanFile).toLowerCase();
+    if (cleanFile !== file || file.includes('..') || !ALLOWED_IMAGE_EXTENSIONS.includes(ext)) {
+      return res.status(400).json({ error: 'Invalid asset file parameter' });
+    }
+    const imagesDir = path.resolve(uploadsPath, 'images');
+    const requestedPath = path.resolve(imagesDir, hash, cleanFile);
+    if (!requestedPath.startsWith(imagesDir)) {
+      return res.status(400).json({ error: 'Access denied' });
+    }
     if (fs.existsSync(requestedPath)) {
       return res.sendFile(requestedPath);
     }
     // Check if any variant exists in the asset folder
-    const hashDir = path.resolve(uploadsPath, 'images', hash);
+    const hashDir = path.resolve(imagesDir, hash);
     if (fs.existsSync(hashDir)) {
       try {
         const files = fs.readdirSync(hashDir);
@@ -143,6 +188,152 @@ async function startServer() {
 
   // API router
   app.use('/api', apiRouter);
+
+  // Dynamic OpenGraph SSR Crawler Interception Middleware
+  // Intercepts social platform crawlers (WhatsApp, Facebook, Twitter/X, Telegram, etc.)
+  // and injects high-impact OpenGraph / Twitter Card preview meta tags with absolute image URLs.
+  const CRAWLER_USER_AGENTS = /WhatsApp|facebookexternalhit|Twitterbot|TelegramBot|Slackbot|Discordbot|Applebot|LinkedInBot/i;
+
+  function escapeHtml(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+
+    // Skip API, static assets, uploads, and Vite internal development requests
+    if (
+      req.path.startsWith('/api') ||
+      req.path.startsWith('/uploads') ||
+      req.path.startsWith('/@vite') ||
+      req.path.startsWith('/@fs') ||
+      req.path.startsWith('/src') ||
+      req.path.startsWith('/node_modules') ||
+      req.path.includes('.')
+    ) {
+      return next();
+    }
+
+    const userAgent = req.headers['user-agent'] || '';
+    const isCrawler = CRAWLER_USER_AGENTS.test(userAgent);
+    if (!isCrawler) return next();
+
+    // Check for spot route: /?spot=:id, /spot/:id
+    let spotId = (req.query.spot as string) || '';
+    if (!spotId) {
+      const spotMatch = req.path.match(/^\/spot\/([^/]+)/i);
+      if (spotMatch) spotId = decodeURIComponent(spotMatch[1]);
+    }
+
+    const host = req.get('host') || `localhost:${PORT}`;
+    const protocol = req.protocol || 'http';
+    const origin = `${protocol}://${host}`;
+
+    if (spotId) {
+      const spot = db.getSpotByIdOrSlug(spotId);
+      if (spot) {
+        const title = spot.content?.headline
+          ? `${spot.content.headline} - by ${spot.creatorName} | SPOTPOP`
+          : `${spot.creatorName} on SPOTPOP`;
+        const description = spot.content?.text || 'Claim your spot on the permanent living canvas. An infinite 2D world where creativity lives forever.';
+
+        let imageUrl = `${origin}/og-image.png`;
+        if (spot.content?.imageUrl) {
+          imageUrl = spot.content.imageUrl.startsWith('http')
+            ? spot.content.imageUrl
+            : `${origin}${spot.content.imageUrl.startsWith('/') ? '' : '/'}${spot.content.imageUrl}`;
+        }
+
+        const canonicalUrl = `${origin}/?spot=${encodeURIComponent(spot.slug || spot.id)}`;
+
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
+
+  <!-- OpenGraph / Facebook / WhatsApp -->
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="SPOTPOP">
+  <meta property="og:title" content="${escapeHtml(title)}">
+  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
+  <meta property="og:image" content="${escapeHtml(imageUrl)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@SpotPop">
+  <meta name="twitter:title" content="${escapeHtml(title)}">
+  <meta name="twitter:description" content="${escapeHtml(description)}">
+  <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
+</head>
+<body style="background:#0c0d14;color:#fff;font-family:sans-serif;padding:40px;text-align:center;">
+  <h1>${escapeHtml(title)}</h1>
+  <p>${escapeHtml(description)}</p>
+  <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(title)}" style="max-width:500px;border-radius:12px;margin:20px auto;display:block;" />
+  <p><a href="${escapeHtml(canonicalUrl)}" style="color:#FF2E93;font-weight:bold;">View live on SPOTPOP Canvas &rarr;</a></p>
+</body>
+</html>`);
+      }
+    }
+
+    // Check for user profile route: /@:username
+    const userMatch = req.path.match(/^\/@([^/]+)/);
+    if (userMatch) {
+      const username = decodeURIComponent(userMatch[1]);
+      const user = db.getUserByUsername(username);
+      if (user) {
+        const title = `${user.displayName || user.username} (@${user.username}) on SPOTPOP`;
+        const description = user.bio || `Explore ${user.displayName}'s creative spots on SPOTPOP, the infinite living canvas.`;
+        const imageUrl = user.avatarUrl || `${origin}/og-image.png`;
+        const canonicalUrl = `${origin}/@${encodeURIComponent(user.username)}`;
+
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
+  <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
+
+  <!-- OpenGraph / Facebook / WhatsApp -->
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="SPOTPOP">
+  <meta property="og:title" content="${escapeHtml(title)}">
+  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
+  <meta property="og:image" content="${escapeHtml(imageUrl)}">
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:site" content="@SpotPop">
+  <meta name="twitter:title" content="${escapeHtml(title)}">
+  <meta name="twitter:description" content="${escapeHtml(description)}">
+  <meta name="twitter:image" content="${escapeHtml(imageUrl)}">
+</head>
+<body style="background:#0c0d14;color:#fff;font-family:sans-serif;padding:40px;text-align:center;">
+  <h1>${escapeHtml(title)}</h1>
+  <p>${escapeHtml(description)}</p>
+  <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(title)}" style="max-width:200px;border-radius:50%;margin:20px auto;display:block;" />
+  <p><a href="${escapeHtml(canonicalUrl)}" style="color:#FF2E93;font-weight:bold;">View profile on SPOTPOP Canvas &rarr;</a></p>
+</body>
+</html>`);
+      }
+    }
+
+    next();
+  });
 
   // Automatically free port in development if a zombie instance is still running
   if (process.env.NODE_ENV !== 'production') {

@@ -22,6 +22,50 @@ export class AudioService {
   }
 
   /**
+   * Verifies that the buffer contains authentic audio magic bytes
+   * to prevent uploading executable, image, or arbitrary binary files as audio.
+   */
+  public isValidAudioBuffer(buffer: Buffer): boolean {
+    if (!buffer || buffer.length < 4) return false;
+
+    // 1. WebM / Matroska (EBML header): 1A 45 DF A3
+    if (buffer[0] === 0x1A && buffer[1] === 0x45 && buffer[2] === 0xDF && buffer[3] === 0xA3) {
+      return true;
+    }
+
+    // 2. OGG Container: OggS (4F 67 67 53)
+    if (buffer[0] === 0x4F && buffer[1] === 0x67 && buffer[2] === 0x67 && buffer[3] === 0x53) {
+      return true;
+    }
+
+    // 3. MP3 with ID3v2 tag: ID3 (49 44 33)
+    if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) {
+      return true;
+    }
+
+    // 4. MP3 raw MPEG sync frames: FF FB / FF F3 / FF F2 / sync bits
+    if (buffer[0] === 0xFF && (buffer[1] & 0xE0) === 0xE0) {
+      return true;
+    }
+
+    // 5. M4A / MP4 container: ftyp at offset 4
+    if (buffer.length >= 8 && buffer.slice(4, 8).toString() === 'ftyp') {
+      return true;
+    }
+
+    // 6. WAV (RIFF ... WAVE)
+    if (
+      buffer.length >= 12 &&
+      buffer.slice(0, 4).toString() === 'RIFF' &&
+      buffer.slice(8, 12).toString() === 'WAVE'
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
    * Process, validate, and store an audio asset in object storage.
    * Never stores Base64 in database records.
    */
@@ -54,6 +98,11 @@ export class AudioService {
     // Strict Duration Limit: Maximum 15 seconds
     if (duration > MAX_AUDIO_DURATION_SECONDS) {
       throw new Error(`Audio duration (${duration.toFixed(1)}s) exceeds the strict 15 seconds limit.`);
+    }
+
+    // Verify audio magic bytes before writing to disk
+    if (!this.isValidAudioBuffer(buffer)) {
+      throw new Error('Invalid audio asset: buffer headers do not match recognized audio formats (WebM, OGG, MP3, M4A, WAV).');
     }
 
     // Determine clean file extension

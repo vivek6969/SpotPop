@@ -119,37 +119,6 @@
       "ownedSpotIds": [],
       "followersCount": 0,
       "followingCount": 0
-    },
-    {
-      "id": "usr_test_u1",
-      "username": "test_user1",
-      "displayName": "Test User 1",
-      "email": "test_u1@spotpop.in",
-      "role": "user",
-      "isPrivate": true,
-      "createdAt": "2026-11-27T11:10:50.887Z",
-      "ownedSpotIds": [],
-      "followersCount": 2
-    },
-    {
-      "id": "usr_test_u2",
-      "username": "test_user2",
-      "displayName": "Test User 2",
-      "email": "test_u2@spotpop.in",
-      "role": "user",
-      "createdAt": "2026-11-27T11:10:50.893Z",
-      "ownedSpotIds": [],
-      "followingCount": 1
-    },
-    {
-      "id": "usr_test_u3",
-      "username": "test_user3",
-      "displayName": "Test User 3",
-      "email": "test_u3@spotpop.in",
-      "role": "user",
-      "createdAt": "2026-11-27T11:10:50.898Z",
-      "ownedSpotIds": [],
-      "followingCount": 1
     }
   ],
   "spots": [
@@ -239,7 +208,7 @@
       "visibility": "public",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 3,
+      "viewsCount": 7,
       "sharesCount": 0,
       "orderId": "ord_1795755069937_p0k0"
     },
@@ -329,7 +298,7 @@
       "visibility": "public",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 3,
+      "viewsCount": 7,
       "sharesCount": 0,
       "orderId": "ord_1795755094694_49fq"
     },
@@ -419,41 +388,9 @@
       "visibility": "friends_only",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 3,
+      "viewsCount": 7,
       "sharesCount": 0,
       "orderId": "ord_1795755132180_lfgg"
-    },
-    {
-      "id": "sp_test_friends_only_1",
-      "ownerId": "usr_test_u1",
-      "creatorName": "test_user1",
-      "slug": "test-user1-friends-spot",
-      "tier": "mini_pop",
-      "title": "Secret Friends Memory",
-      "viewsCount": 0,
-      "sharesCount": 0,
-      "x": 50,
-      "y": 50,
-      "width": 170,
-      "height": 170,
-      "rotation": 0,
-      "shape": "sticky",
-      "background": "#FEF08A",
-      "content": {
-        "headline": "Secret Friends Memory",
-        "text": "Only mutuals should see this",
-        "textColor": "#000000",
-        "fontFamily": "Caveat",
-        "fontSize": 22,
-        "textOpacity": 1,
-        "alignment": "center",
-        "stickers": [],
-        "frameStyle": "pin"
-      },
-      "createdAt": "2026-11-27T11:10:50.902Z",
-      "status": "published",
-      "visibility": "friends_only",
-      "moderationStatus": "approved"
     }
   ],
   "orders": [
@@ -6070,33 +6007,6 @@
       "tier": "mini_pop",
       "message": "v_guest_visitor started following @someuser! ✨",
       "timestamp": "2026-11-27T05:03:28.758Z"
-    },
-    {
-      "id": "act_1795777850910",
-      "type": "shared",
-      "spotId": "network",
-      "creatorName": "Test User 2",
-      "tier": "mini_pop",
-      "message": "Test User 2 started following @Test User 1! ✨",
-      "timestamp": "2026-11-27T11:10:50.910Z"
-    },
-    {
-      "id": "act_1795777850920",
-      "type": "shared",
-      "spotId": "network",
-      "creatorName": "Test User 3",
-      "tier": "mini_pop",
-      "message": "Test User 3 requested to follow @Test User 1. 📩",
-      "timestamp": "2026-11-27T11:10:50.920Z"
-    },
-    {
-      "id": "act_1795777850930",
-      "type": "shared",
-      "spotId": "network",
-      "creatorName": "Test User 1",
-      "tier": "mini_pop",
-      "message": "@Test User 1 accepted Test User 3's follow request! ✨",
-      "timestamp": "2026-11-27T11:10:50.930Z"
     }
   ],
   "systemSettings": {
@@ -6217,22 +6127,6 @@
       "status": "accepted",
       "createdAt": "2026-11-27T05:03:28.758Z",
       "acceptedAt": "2026-11-27T05:03:28.758Z"
-    },
-    {
-      "id": "flw_1795777850910_8n45",
-      "followerId": "usr_test_u2",
-      "followingId": "usr_test_u1",
-      "status": "accepted",
-      "createdAt": "2026-11-27T11:10:50.910Z",
-      "acceptedAt": "2026-11-27T11:10:50.910Z"
-    },
-    {
-      "id": "flw_req_1795777850920_mzbm",
-      "followerId": "usr_test_u3",
-      "followingId": "usr_test_u1",
-      "status": "accepted",
-      "createdAt": "2026-11-27T11:10:50.920Z",
-      "acceptedAt": "2026-11-27T11:10:50.930Z"
     }
   ]
 }

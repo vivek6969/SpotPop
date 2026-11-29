@@ -21,6 +21,8 @@ interface SpotDetailModalProps {
   onDeleteSpot?: (spot: Spot) => void;
   onFollowChange?: (creatorName: string, isFollowing: boolean) => void;
   onRequireLogin?: () => void;
+  onStartCreate?: (spot?: Spot) => void;
+  onClaimNearby?: (spot: Spot) => void;
 }
 
 export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
@@ -35,6 +37,8 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   onDeleteSpot,
   onFollowChange,
   onRequireLogin,
+  onStartCreate,
+  onClaimNearby,
 }) => {
   if (!spot) return null;
 
@@ -1331,13 +1335,27 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
           )}
         </div>
 
-        {/* Primary Share CTA */}
-        <div className="p-4 border-t border-white/10 bg-black/40 flex items-center gap-2 shrink-0">
+        {/* Primary CTAs: Claim Nearby & Share Spot */}
+        <div className="p-4 border-t border-white/10 bg-black/40 flex flex-col sm:flex-row items-center gap-2.5 shrink-0">
           <button
-            onClick={() => onOpenShareKit(spot)}
-            className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF2E93] to-[#E6007A] text-white font-outfit font-bold text-sm shadow-lg shadow-pink-500/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+            type="button"
+            onClick={() => {
+              if (onClaimNearby) {
+                onClaimNearby(spot);
+              } else if (onStartCreate) {
+                onStartCreate(spot);
+              }
+            }}
+            className="w-full sm:flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-[#FF2E93] to-[#FF007F] hover:from-[#FF45A2] hover:to-[#FF1493] text-white font-outfit font-bold text-sm shadow-lg shadow-pink-500/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
-            <span>Share Spot</span>
+            <span>✨ Claim a Spot Next to @{spot.creatorName}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenShareKit(spot)}
+            className="w-full sm:w-auto py-3 px-5 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-outfit font-bold text-sm border border-white/10 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Share</span>
           </button>
         </div>
       </div>
