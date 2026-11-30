@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { DEFAULT_SPOT_FALLBACK_SVG } from './editor/constants';
+import { AppIcon } from '../common/AppIcon';
 
 interface AdminPanelModalProps {
   isOpen: boolean;
@@ -633,14 +634,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-white/10 cursor-pointer"
               title="Refresh all data"
             >
-              <span className={loading ? 'animate-spin' : ''}>🔄</span>
+              <AppIcon name="refresh" size="xs" className={loading ? 'animate-spin' : ''} />
               <span>Refresh</span>
             </button>
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-sm font-bold transition-colors cursor-pointer"
+              aria-label="Close Admin Panel"
             >
-              ✕
+              <AppIcon name="close" size="sm" />
             </button>
           </div>
         </div>
@@ -723,7 +725,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
                   {/* Search */}
                   <div className="relative flex-1 min-w-[180px]">
-                    <span className="absolute left-3 top-2.5 text-slate-500 text-xs">🔍</span>
+                    <AppIcon name="search" size="xs" className="absolute left-2.5 top-2.5 text-slate-500 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Search by username, email, display name, ID..."
@@ -931,7 +933,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
                   {/* Search */}
                   <div className="relative flex-1 min-w-[180px]">
-                    <span className="absolute left-3 top-2.5 text-slate-500 text-xs">🔍</span>
+                    <AppIcon name="search" size="xs" className="absolute left-2.5 top-2.5 text-slate-500 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Search headline, creator, slug, spot ID..."
@@ -1206,7 +1208,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
                   <div className="relative flex-1 min-w-[200px]">
-                    <span className="absolute left-3 top-2.5 text-slate-500 text-xs">🔍</span>
+                    <AppIcon name="search" size="xs" className="absolute left-2.5 top-2.5 text-slate-500 pointer-events-none" />
                     <input
                       type="text"
                       placeholder="Search order ID, payment ID, customer email..."
@@ -1334,7 +1336,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="space-y-4">
               <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
                 <div className="relative flex-1 max-w-md">
-                  <span className="absolute left-3 top-2.5 text-slate-500 text-xs">🔍</span>
+                  <AppIcon name="search" size="xs" className="absolute left-2.5 top-2.5 text-slate-500 pointer-events-none" />
                   <input
                     type="text"
                     placeholder="Search comment text, author, spot..."
@@ -1642,13 +1644,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="bg-[#121629] border border-white/20 w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <h3 className="font-extrabold text-white text-base flex items-center gap-2">
-                  <span>➕</span> Create New User Account
+                  <AppIcon name="user-plus" size="sm" className="text-pink-400" /> Create New User Account
                 </h3>
                 <button
                   onClick={() => setShowCreateUser(false)}
                   className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+                  aria-label="Close"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
 
@@ -1766,13 +1769,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="bg-[#121629] border border-white/20 w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <h3 className="font-extrabold text-white text-base flex items-center gap-2">
-                  <span>✏️</span> Edit User @{editingUser.username}
+                  <AppIcon name="edit" size="sm" className="text-pink-400" /> Edit User @{editingUser.username}
                 </h3>
                 <button
                   onClick={() => setEditingUser(null)}
                   className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+                  aria-label="Close"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
 
@@ -1886,13 +1890,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="bg-[#121629] border border-white/20 w-full max-w-2xl rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <h3 className="font-extrabold text-white text-base flex items-center gap-2">
-                  <span>⚡</span> God-Mode Spot Editor ({editingSpot.id})
+                  <AppIcon name="sparkles" size="sm" className="text-amber-400" /> God-Mode Spot Editor ({editingSpot.id})
                 </h3>
                 <button
                   onClick={() => setEditingSpot(null)}
                   className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+                  aria-label="Close"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
 
@@ -2070,13 +2075,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <div className="bg-[#121629] border border-white/20 w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <h3 className="font-extrabold text-white text-base flex items-center gap-2">
-                  <span>➕</span> Create New Canvas Spot
+                  <AppIcon name="plus" size="sm" className="text-pink-400" /> Create New Canvas Spot
                 </h3>
                 <button
                   onClick={() => setShowAddSpot(false)}
                   className="w-7 h-7 rounded-full bg-white/10 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
+                  aria-label="Close"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
 

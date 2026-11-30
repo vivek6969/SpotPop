@@ -3,6 +3,7 @@ import { Spot, User, FollowStatus, FollowRequestItem } from '../../types';
 import { api } from '../../services/api';
 import { validateInstagramUsername } from '../../utils/instagramUsername';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { AppIcon } from '../common/AppIcon';
 
 interface CreatorProfileModalProps {
   username: string | null;
@@ -46,7 +47,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
-  const [activeTab, setActiveTab] = useState<'posts' | 'stories'>('posts');
+  const [activeTab, setActiveTab] = useState<'big_pop' | 'mini_pop'>('big_pop');
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Social & Follow state (Instagram logic)
@@ -456,11 +457,9 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
 
   // Creator spots filtered by active tab
   const allSpots = profileData?.spots || [];
-  const displayedSpots = allSpots.filter((s) => {
-    if (activeTab === 'posts') return true;
-    if (activeTab === 'stories') return s.tier === 'big_pop' || Boolean(s.content?.audio) || Boolean(s.content?.imageUrl);
-    return true;
-  });
+  const bigPops = allSpots.filter((s) => s.tier === 'big_pop');
+  const miniPops = allSpots.filter((s) => s.tier !== 'big_pop');
+  const displayedSpots = activeTab === 'big_pop' ? bigPops : miniPops;
 
   // Check if account is locked to this viewer
   const isAccountLocked = Boolean(
@@ -482,7 +481,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-black/50">
           <div className="flex items-center gap-2 min-w-0">
             {profileData?.user?.isPrivate && (
-              <span className="text-xs text-amber-400" title="Private Account">🔒</span>
+              <AppIcon name="lock" size={14} className="text-amber-400" title="Private Account" />
             )}
             <span className="text-base font-bold text-white font-outfit tracking-tight truncate">
               {profileData?.user?.username || username}
@@ -491,10 +490,11 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
               <div className="relative">
                 <button
                   onClick={() => setShowSettingsMenu(!showSettingsMenu)}
-                  className="text-slate-400 hover:text-white text-sm ml-1 p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                  className="text-slate-400 hover:text-white text-sm ml-1 p-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center"
                   title="Profile Settings"
+                  aria-label="Profile Settings"
                 >
-                  ⚙️
+                  <AppIcon name="settings" size={16} />
                 </button>
 
                 {showSettingsMenu && (
@@ -507,7 +507,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                       }}
                       className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-2 cursor-pointer"
                     >
-                      <span>✏️</span>
+                      <AppIcon name="edit" size={14} className="text-[#FF2E93]" />
                       <span>{isEditing ? 'Close Editor' : 'Edit Profile'}</span>
                     </button>
                     {onOpenAccountModal && (
@@ -520,7 +520,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                         }}
                         className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-2 cursor-pointer"
                       >
-                        <span>🛡️</span>
+                        <AppIcon name="shield" size={14} className="text-[#00F0FF]" />
                         <span>Account & Security</span>
                       </button>
                     )}
@@ -533,7 +533,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                         }}
                         className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors flex items-center gap-2 cursor-pointer border-t border-white/10 mt-1 pt-1.5"
                       >
-                        <span>🚪</span>
+                        <AppIcon name="external" size={14} className="text-rose-400" />
                         <span>Log Out</span>
                       </button>
                     )}
@@ -547,13 +547,16 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
               onClick={handleShareProfile}
               className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <span>{copiedLink ? '✓ Copied' : '🔗 Share'}</span>
+              <AppIcon name={copiedLink ? "check" : "share"} size={13} className={copiedLink ? "text-emerald-400" : undefined} />
+              <span>{copiedLink ? 'Copied' : 'Share'}</span>
             </button>
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-sm"
+              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-sm"
+              title="Close"
+              aria-label="Close"
             >
-              ✕
+              <AppIcon name="close" size={18} />
             </button>
           </div>
         </div>
@@ -851,12 +854,12 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                         <span className="text-slate-400">Current username</span>
                       ) : usernameCheck.available === true ? (
                         <span className="text-emerald-400 font-medium flex items-center gap-1">
-                          <span>✓</span>
+                          <AppIcon name="check" size="xs" />
                           <span>@{editUsername} is available</span>
                         </span>
                       ) : usernameCheck.error ? (
                         <span className="text-rose-400 font-medium flex items-center gap-1">
-                          <span>✕</span>
+                          <AppIcon name="close" size="xs" />
                           <span>{usernameCheck.error}</span>
                         </span>
                       ) : (
@@ -950,33 +953,33 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                 </form>
               )}
 
-              {/* Instagram Post Tabs Bar: [POSTS] [STORIES] */}
+              {/* Profile Tab Bar: [Big Pop] [Small Pop] */}
               <div className="border-t border-white/10 pt-1">
                 <div className="flex items-center justify-around">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('posts')}
+                    onClick={() => setActiveTab('big_pop')}
                     className={`py-3 flex-1 flex items-center justify-center gap-2 border-b-2 text-xs font-bold transition-all cursor-pointer ${
-                      activeTab === 'posts'
-                        ? 'border-white text-white'
+                      activeTab === 'big_pop'
+                        ? 'border-[#FF2E93] text-white'
                         : 'border-transparent text-slate-500 hover:text-slate-300'
                     }`}
                   >
-                    <span>▦</span>
-                    <span className="uppercase text-[11px]">POSTS ({allSpots.length})</span>
+                    <AppIcon name="image" size={14} />
+                    <span className="uppercase text-[11px]">Big Pop ({bigPops.length})</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setActiveTab('stories')}
+                    onClick={() => setActiveTab('mini_pop')}
                     className={`py-3 flex-1 flex items-center justify-center gap-2 border-b-2 text-xs font-bold transition-all cursor-pointer ${
-                      activeTab === 'stories'
-                        ? 'border-white text-white'
+                      activeTab === 'mini_pop'
+                        ? 'border-[#FF2E93] text-white'
                         : 'border-transparent text-slate-500 hover:text-slate-300'
                     }`}
                   >
-                    <span className="text-[#FF2E93]">▶</span>
-                    <span className="uppercase text-[11px]">STORIES</span>
+                    <AppIcon name="sticky-note" size={14} className="text-[#FF2E93]" />
+                    <span className="uppercase text-[11px]">Small Pop ({miniPops.length})</span>
                   </button>
                 </div>
 
@@ -989,23 +992,30 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-white font-outfit">
-                        This account is private
+                        Friends Only Pops
                       </h3>
                       <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
-                        Follow this account to see their photos and canvas pops.
+                        Send a follow request — once accepted, their photos and canvas pops will unlock for you.
                       </p>
                     </div>
                     <div className="pt-2">
-                      <button
-                        onClick={handleToggleFollow}
-                        disabled={followLoading}
-                        className={`px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-all cursor-pointer ${followStatus === 'pending'
-                          ? 'bg-white/15 text-amber-300 border border-amber-400/30'
-                          : 'bg-[#0095F6] hover:bg-[#1877F2] text-white'
-                          }`}
-                      >
-                        {followStatus === 'pending' ? 'Requested ⏳' : '+ Follow to Unlock'}
-                      </button>
+                      {followStatus === 'pending' ? (
+                        <div className="flex flex-col items-center gap-1.5">
+                          <div className="px-5 py-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-400/30 text-xs font-bold flex items-center gap-2 cursor-default">
+                            <span>⏳</span>
+                            <span>Follow Request Sent</span>
+                          </div>
+                          <p className="text-[11px] text-slate-500">Waiting for approval to unlock</p>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={handleToggleFollow}
+                          disabled={followLoading}
+                          className="px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-all cursor-pointer bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF4EAA] hover:to-purple-500 text-white"
+                        >
+                          {followLoading ? 'Sending...' : '+ Request to Follow'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : displayedSpots.length === 0 ? (
@@ -1091,8 +1101,9 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                 <button
                   onClick={() => setNetworkModalType(null)}
                   className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center text-xs cursor-pointer"
+                  aria-label="Close"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
 
@@ -1254,8 +1265,9 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                 <button
                   onClick={() => setShowRequestsModal(false)}
                   className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center text-xs cursor-pointer"
+                  aria-label="Close"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
 

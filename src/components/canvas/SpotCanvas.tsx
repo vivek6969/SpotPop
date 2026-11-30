@@ -3,6 +3,7 @@ import { Spot } from '../../types';
 import { SpotCard } from './SpotCard';
 import { api } from '../../services/api';
 import { getCleanFontFamily, getPhotoFilterStyle } from '../../utils/photoFilters';
+import { AppIcon } from '../common/AppIcon';
 
 const CELL_SIZE = 500;
 const CHUNK_SIZE = 1500;
@@ -12,14 +13,21 @@ const MAX_FULL_DOM_CARDS = 80;   // Upper bound of heavy interactive SpotCard DO
 
 interface FastSpotCardProps {
   spot: Spot;
+  zoom?: number;
 }
 
-const FastSpotCard: React.FC<FastSpotCardProps> = React.memo(({ spot }) => {
+const FastSpotCard: React.FC<FastSpotCardProps> = React.memo(({ spot, zoom = 1 }) => {
   const { content } = spot;
   const isPolaroid = spot.shape === 'polaroid';
   const isFullBleed = spot.shape === 'frameless' || spot.shape === 'poster' || content?.photoAdjustments?.aspectRatio === 'full';
   const hasImage = Boolean(content?.imageUrl);
   const isAudio = Boolean(content?.audio);
+
+  const isHighZoom = zoom > 1.05;
+  const highResUrl = content?.imageUrl?.includes('/uploads/images/') && content.imageUrl.endsWith('/preview.webp')
+    ? content.imageUrl.replace('/preview.webp', '/highres.webp')
+    : content?.imageUrl;
+  const activeImageUrl = (isHighZoom && highResUrl) ? highResUrl : content?.imageUrl;
 
   return (
     <div
@@ -35,15 +43,21 @@ const FastSpotCard: React.FC<FastSpotCardProps> = React.memo(({ spot }) => {
         <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 w-16 h-6.5 bg-[#F5F5DC]/80 backdrop-blur-xs border-y border-white/40 shadow-sm rotate-[-2deg] z-40 pointer-events-none" />
       )}
 
-      {hasImage ? (
+      {hasImage && activeImageUrl ? (
         isFullBleed ? (
           <div className="absolute inset-0 overflow-hidden">
             <img
-              src={content.imageUrl}
+              src={activeImageUrl}
+              srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
               alt={content.headline || spot.creatorName}
               loading="lazy"
               decoding="async"
               className="w-full h-full object-cover pointer-events-none select-none"
+              style={{
+                imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
+                backfaceVisibility: 'hidden',
+                transform: 'translateZ(0)',
+              }}
               draggable={false}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />
@@ -51,11 +65,17 @@ const FastSpotCard: React.FC<FastSpotCardProps> = React.memo(({ spot }) => {
         ) : (
           <div className="w-full h-[64%] rounded-xs overflow-hidden bg-black/30 shrink-0">
             <img
-              src={content.imageUrl}
+              src={activeImageUrl}
+              srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
               alt={content.headline || spot.creatorName}
               loading="lazy"
               decoding="async"
               className="w-full h-full object-cover pointer-events-none select-none"
+              style={{
+                imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
+                backfaceVisibility: 'hidden',
+                transform: 'translateZ(0)',
+              }}
               draggable={false}
             />
           </div>
@@ -1062,7 +1082,7 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
         style={{
           transform: `translate3d(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px, 0) scale(${camera.zoom})`,
           transformOrigin: '0 0',
-          willChange: 'transform',
+          willChange: isDragging ? 'transform' : 'auto',
           pointerEvents: isDragging ? 'none' : 'auto',
         }}
       >
@@ -1120,7 +1140,7 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
                   }}
                 />
               ) : !isFullCard ? (
-                <FastSpotCard spot={spot} />
+                <FastSpotCard spot={spot} zoom={camera.zoom} />
               ) : (
                 <SpotCard
                   tier={spot.tier}
@@ -1133,6 +1153,7 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
                   width={spotW}
                   height={spotH}
                   isLocked={spot.isLocked}
+                  canvasZoom={camera.zoom}
                 />
               )}
             </div>
@@ -1144,52 +1165,51 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
       <div className="absolute top-24 right-4 z-30 flex flex-col gap-2">
         <button
           onClick={onToggleMinimap}
-          className={`w-11 h-11 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 ${
+          className={`w-11 h-11 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 cursor-pointer ${
             showMinimap
               ? 'bg-[#FF2E93] text-white shadow-pink-500/30 ring-2 ring-[#FF2E93]/50'
-              : 'bg-black/60 backdrop-blur-md text-slate-300 hover:text-white border border-white/10'
+              : 'bg-black/60 backdrop-blur-md text-slate-300 hover:text-white border border-white/10 hover:bg-black/80'
           }`}
           title="Toggle World Map"
+          aria-label="Toggle World Map"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-          </svg>
+          <AppIcon name="map" size={20} />
         </button>
 
         <button
           onClick={zoomIn}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all text-xl font-bold"
+          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Zoom In"
+          aria-label="Zoom In"
         >
-          +
+          <AppIcon name="zoom-in" size={20} />
         </button>
 
         <button
           onClick={zoomOut}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all text-xl font-bold"
+          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Zoom Out"
+          aria-label="Zoom Out"
         >
-          −
+          <AppIcon name="zoom-out" size={20} />
         </button>
 
         <button
           onClick={fitAllSpots}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all"
+          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Fit Entire Map"
+          aria-label="Fit Entire Map"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-          </svg>
+          <AppIcon name="fullscreen" size={20} />
         </button>
 
         <button
           onClick={resetCenter}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all"
+          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Center Canvas"
+          aria-label="Center Canvas"
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-          </svg>
+          <AppIcon name="crosshair" size={20} />
         </button>
       </div>
 

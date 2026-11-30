@@ -1,8 +1,27 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { PlanDraft } from './types';
 import { PhotoAdjustments, ProductTier } from '../../../types';
 import { checkImageSafety } from '../../../services/nsfwSafety';
 import { HorizontalScroll } from '../../common/HorizontalScroll';
+import {
+  Image,
+  Maximize2,
+  Square,
+  Smartphone,
+  Monitor,
+  Circle,
+  LayoutTemplate,
+  Lightbulb,
+  Search,
+  RotateCcw,
+  FlipHorizontal2,
+  FlipVertical2,
+  Sliders,
+  Link2,
+  Undo2,
+  X,
+  Crosshair,
+} from 'lucide-react';
 
 interface PhotoCropTabProps {
   currentDraft: PlanDraft;
@@ -36,8 +55,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
       currentDraft.imageUrl.includes('image/gif') ||
       currentDraft.imageUrl.includes('giphy.com') ||
       currentDraft.imageUrl.includes('tenor.com') ||
-      currentDraft.imageUrl.includes('animated') ||
-      currentDraft.imageUrl.includes('e6ac0747be70d9ca')
+      currentDraft.imageUrl.includes('animated')
     )
   );
 
@@ -157,9 +175,25 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
             }`}
             title="Paste direct image or GIF URL"
           >
-            <span>🔗</span>
+            <Link2 size={12} strokeWidth={2} />
             <span>URL</span>
           </button>
+          {/* Reset Crop: restore full uncropped original */}
+          {currentDraft.imageUrl && (
+            (currentDraft.photoZoom ?? 1) !== 1 ||
+            (currentDraft.photoOffsetX ?? 0) !== 0 ||
+            (currentDraft.photoOffsetY ?? 0) !== 0
+          ) && (
+            <button
+              type="button"
+              onClick={() => updateDraft({ photoZoom: 1, photoOffsetX: 0, photoOffsetY: 0 })}
+              className="h-7 px-2.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-[11px] font-semibold text-cyan-300 transition-colors whitespace-nowrap cursor-pointer shrink-0 flex items-center gap-1"
+              title="Remove crop — restore the full original image"
+            >
+              <Undo2 size={12} strokeWidth={2} />
+              <span>Restore Original</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => updateDraft({ imageUrl: DEFAULT_PHOTO_URL, photoZoom: 1, photoOffsetX: 0, photoOffsetY: 0 })}
@@ -174,7 +208,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
               className="h-7 px-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-[11px] font-semibold text-rose-300 transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 shrink-0"
               title="Remove photo (allow Audio-Only or Text Pop)"
             >
-              <span>✕</span>
+              <X size={12} strokeWidth={2.5} />
               <span>Remove</span>
             </button>
           )}
@@ -241,7 +275,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
             <div>
               <div className="flex justify-between items-center text-xs text-slate-300 mb-1.5">
                 <span className="font-bold flex items-center gap-1.5">
-                  <span>📐</span>
+                  <Sliders size={13} strokeWidth={2} />
                   <span>Image Crop & Fit Mode</span>
                 </span>
                 <span className="text-[10px] text-pink-400 font-medium">
@@ -258,7 +292,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                       : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                   }`}
                 >
-                  <span>🔲</span>
+                  <Image size={13} strokeWidth={2} />
                   <span>Cover (Crop to Fill)</span>
                 </button>
                 <button
@@ -270,7 +304,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                       : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                   }`}
                 >
-                  <span>🖼️</span>
+                  <Maximize2 size={13} strokeWidth={2} />
                   <span>Contain (Fit Uncropped)</span>
                 </button>
               </div>
@@ -281,12 +315,12 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
               <span className="text-[11px] font-bold text-slate-400 block mb-1.5">Crop Frame Shape</span>
               <div className="grid grid-cols-6 gap-1.5">
                 {[
-                  { id: 'free', label: 'Default', icon: '🎴' },
-                  { id: 'full', label: 'Full Frame', icon: '⛶' },
-                  { id: '1:1', label: '1:1 Square', icon: '⏹️' },
-                  { id: '4:5', label: '4:5 Portrait', icon: '📱' },
-                  { id: '16:9', label: '16:9 Cinema', icon: '🖥️' },
-                  { id: 'circle', label: 'Circle', icon: '⭕' },
+                 { id: 'free', label: 'Default', Icon: LayoutTemplate },
+                  { id: 'full', label: 'Full Frame', Icon: Maximize2 },
+                  { id: '1:1', label: '1:1 Square', Icon: Square },
+                  { id: '4:5', label: '4:5 Portrait', Icon: Smartphone },
+                  { id: '16:9', label: '16:9 Cinema', Icon: Monitor },
+                  { id: 'circle', label: 'Circle', Icon: Circle },
                 ].map((preset) => (
                   <button
                     key={preset.id}
@@ -298,7 +332,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                         : 'border-white/10 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
                     }`}
                   >
-                    <span className="text-sm">{preset.icon}</span>
+                    <preset.Icon size={14} strokeWidth={1.75} />
                     <span className="truncate whitespace-nowrap">{preset.label}</span>
                   </button>
                 ))}
@@ -307,7 +341,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
 
             {/* Interactive Drag Hint */}
             <div className="flex items-center gap-2 p-2 rounded-lg bg-pink-500/10 border border-pink-500/20 text-[11px] text-pink-300">
-              <span className="text-base shrink-0">💡</span>
+              <Lightbulb size={14} strokeWidth={1.75} className="shrink-0" />
               <span>
                 <strong>Tip:</strong> Drag directly on the photo to pan & position it! Pinch with 2 fingers to zoom.
               </span>
@@ -320,7 +354,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
           <div className="space-y-3">
             <div className="flex justify-between items-center text-xs text-slate-200">
               <span className="font-bold flex items-center gap-1.5">
-                <span>🔍</span>
+                <Search size={13} strokeWidth={2} />
                 <span>Zoom Scale</span>
               </span>
               <div className="flex items-center gap-2">
@@ -398,7 +432,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                 onClick={handleCenterPhoto}
                 className="px-3 py-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-xs text-pink-300 font-bold flex items-center gap-1.5 transition-colors"
               >
-                <span>🎯</span>
+                <Crosshair size={13} strokeWidth={2} />
                 <span>Center Photo</span>
               </button>
             </div>
@@ -410,7 +444,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
           <div className="space-y-3">
             <div className="flex justify-between items-center text-xs text-slate-200">
               <span className="font-bold flex items-center gap-1.5">
-                <span>↺</span>
+                <RotateCcw size={13} strokeWidth={2} />
                 <span>Rotation Angle</span>
               </span>
               <span className="font-mono text-pink-400 font-bold">{adj.rotationAngle || 0}°</span>
@@ -465,7 +499,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                     : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
-                <span className="text-base">↔️</span>
+                <FlipHorizontal2 size={16} strokeWidth={2} />
                 <span>Flip Horizontal</span>
               </button>
               <button
@@ -477,7 +511,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                     : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                 }`}
               >
-                <span className="text-base">↕️</span>
+                <FlipVertical2 size={16} strokeWidth={2} />
                 <span>Flip Vertical</span>
               </button>
             </div>
@@ -525,11 +559,11 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
       {/* 3. Sub-Tool Navigation Strip */}
       <HorizontalScroll className="gap-2 p-1.5 rounded-xl bg-black/40 border border-white/10">
         {[
-          { id: 'crop', label: 'Crop & Frame', icon: '✂️' },
-          { id: 'zoom', label: 'Zoom & Pan', icon: '🔍' },
-          { id: 'rotate', label: 'Rotate', icon: '↺' },
-          { id: 'flip', label: 'Flip', icon: '↔️' },
-          { id: 'skew', label: 'Perspective', icon: '📐' },
+          { id: 'crop', label: 'Crop & Frame', Icon: LayoutTemplate },
+          { id: 'zoom', label: 'Zoom & Pan', Icon: Search },
+          { id: 'rotate', label: 'Rotate', Icon: RotateCcw },
+          { id: 'flip', label: 'Flip', Icon: FlipHorizontal2 },
+          { id: 'skew', label: 'Perspective', Icon: Sliders },
         ].map((tool) => (
           <button
             key={tool.id}
@@ -541,7 +575,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                 : 'text-slate-400 hover:text-white hover:bg-white/5'
             }`}
           >
-            <span className="text-sm">{tool.icon}</span>
+            <tool.Icon size={15} strokeWidth={1.75} />
             <span className="truncate">{tool.label}</span>
           </button>
         ))}
@@ -551,7 +585,7 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
           className="py-2 px-2.5 rounded-xl text-[11px] font-bold text-slate-400 hover:text-pink-300 flex flex-col items-center justify-center gap-1 shrink-0 cursor-pointer"
           title="Reset transforms"
         >
-          <span className="text-sm">↺</span>
+          <RotateCcw size={15} strokeWidth={1.75} />
           <span>Reset</span>
         </button>
       </HorizontalScroll>

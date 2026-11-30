@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 import { SpotCard } from '../canvas/SpotCard';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { HorizontalScroll } from '../common/HorizontalScroll';
+import { AppIcon } from '../common/AppIcon';
 
 interface ViralShareKitModalProps {
   isOpen: boolean;
@@ -478,7 +479,7 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-black/30">
           <div className="flex items-center gap-2">
-            <span className="text-xl">✨</span>
+            <AppIcon name="sparkles" size="md" className="text-pink-400" />
             <div>
               <h3 className="font-outfit font-bold text-lg text-white">Share Spot</h3>
               <p className="text-[11px] text-slate-400">Share your card to Instagram stories, WhatsApp & social media</p>
@@ -487,8 +488,9 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Close"
           >
-            ✕
+            <AppIcon name="close" size="sm" />
           </button>
         </div>
 
@@ -520,7 +522,8 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
             }`}
             title="Toggle QR Code stamp for easy camera scanning"
           >
-            <span>{includeQRCode ? '🔳 QR: ON' : '🔲 Add QR'}</span>
+            <AppIcon name="qr-code" size="xs" />
+            <span>{includeQRCode ? 'QR: ON' : 'Add QR'}</span>
           </button>
         </div>
 
@@ -630,13 +633,14 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
             </span>
             <button
               onClick={handleCopyLink}
-              className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+              className={`py-1.5 px-3 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
                 copiedLink
                   ? 'bg-emerald-500 text-white'
                   : 'bg-white/10 hover:bg-white/20 text-white'
               }`}
             >
-              {copiedLink ? 'Copied! ✓' : 'Copy Link'}
+              <AppIcon name={copiedLink ? 'check' : 'copy'} size="xs" />
+              <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
             </button>
           </div>
         </div>
@@ -652,7 +656,10 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
             {isGeneratingDownload ? (
               <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
             ) : (
-              <span>💾 Download PNG</span>
+              <>
+                <AppIcon name="download" size="xs" />
+                <span>Download PNG</span>
+              </>
             )}
           </button>
 
@@ -661,7 +668,8 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
             onClick={handleWhatsAppShare}
             className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span>💬 WhatsApp</span>
+            <AppIcon name="message-circle" size="xs" />
+            <span>WhatsApp</span>
           </button>
 
           {/* Native Share */}
@@ -673,7 +681,10 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
             {isSharing ? (
               <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
             ) : (
-              <span>📤 Share Spot</span>
+              <>
+                <AppIcon name="share" size="xs" />
+                <span>Share Spot</span>
+              </>
             )}
           </button>
         </div>

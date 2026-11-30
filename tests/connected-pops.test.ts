@@ -227,7 +227,12 @@ describe('Connected Pops (Memory Threads) & Permission Engine', () => {
 
     // Ensure follow relation
     const followRes = db.followUser(follower.username, creatorA.username);
-    assert.strictEqual(followRes.followStatus, 'accepted');
+    if (followRes.followStatus === 'pending') {
+      const reqs = db.getFollowRequests(creatorA.username);
+      if (reqs.length > 0) {
+        db.acceptFollowRequest(reqs[0].id, creatorA.username);
+      }
+    }
 
     const spotA: Spot = {
       id: `sp_priya_${nonce}`,

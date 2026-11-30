@@ -146,7 +146,7 @@ async function startServer() {
             return res.sendFile(candidatePath);
           }
         }
-      } catch {}
+      } catch { }
     }
     // If not found at all, return the clean SVG placeholder with HTTP 200 (never broken image)
     res.setHeader('Content-Type', 'image/svg+xml');
@@ -182,9 +182,9 @@ async function startServer() {
     });
   });
 
-  // Body parser with 20MB limit for image uploads
-  app.use(express.json({ limit: '20mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+  // Body parser with 30MB limit for up to 16MB binary image/GIF uploads (base64 +33%)
+  app.use(express.json({ limit: '30mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 
   // API router
   app.use('/api', apiRouter);
@@ -376,53 +376,53 @@ async function startServer() {
     });
   }
 
-    httpServer.listen(PORT, '0.0.0.0', () => {
-      const interfaces = os.networkInterfaces();
-      const networkIps: string[] = [];
-      for (const name of Object.keys(interfaces)) {
-        for (const net of interfaces[name] || []) {
-          if (net.family === 'IPv4' && !net.internal) {
-            networkIps.push(net.address);
-          }
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    const interfaces = os.networkInterfaces();
+    const networkIps: string[] = [];
+    for (const name of Object.keys(interfaces)) {
+      for (const net of interfaces[name] || []) {
+        if (net.family === 'IPv4' && !net.internal) {
+          networkIps.push(net.address);
         }
       }
-      console.log(`🚀 SpotPop server running:`);
-      console.log(`   • Local:   http://localhost:${PORT}`);
-      for (const ip of networkIps) {
-        console.log(`   • Network: http://${ip}:${PORT} (Open on your phone)`);
-      }
-    });
+    }
+    console.log(`🚀 SpotPop server running:`);
+    console.log(`   • Local:   http://localhost:${PORT}`);
+    for (const ip of networkIps) {
+      console.log(`   • Network: http://${ip}:${PORT} (Open on your phone)`);
+    }
+  });
 
-    // Graceful Shutdown & Uncaught Exception Handlers
-    const gracefulShutdown = (signal: string) => {
-      console.log(`\n[Process] Received ${signal}. Starting graceful shutdown...`);
-      try {
-        db.save();
-        console.log('[Process] Database flushed to disk.');
-      } catch (e) {
-        console.error('[Process] Error saving db on shutdown:', e);
-      }
-      httpServer.close(() => {
-        console.log('[Process] HTTP server closed cleanly. Exiting.');
-        process.exit(0);
-      });
-      setTimeout(() => {
-        console.error('[Process] Forcefully exiting after 5s timeout.');
-        process.exit(1);
-      }, 5000).unref();
-    };
+  // Graceful Shutdown & Uncaught Exception Handlers
+  const gracefulShutdown = (signal: string) => {
+    console.log(`\n[Process] Received ${signal}. Starting graceful shutdown...`);
+    try {
+      db.save();
+      console.log('[Process] Database flushed to disk.');
+    } catch (e) {
+      console.error('[Process] Error saving db on shutdown:', e);
+    }
+    httpServer.close(() => {
+      console.log('[Process] HTTP server closed cleanly. Exiting.');
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.error('[Process] Forcefully exiting after 5s timeout.');
+      process.exit(1);
+    }, 5000).unref();
+  };
 
-    process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-    process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-    process.on('uncaughtException', (err) => {
-      console.error('[Process] Uncaught Exception:', err);
-    });
-    process.on('unhandledRejection', (reason) => {
-      console.error('[Process] Unhandled Rejection:', reason);
-    });
-  }
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('uncaughtException', (err) => {
+    console.error('[Process] Uncaught Exception:', err);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[Process] Unhandled Rejection:', reason);
+  });
+}
 
 startServer().catch((err) => {
-    console.error('Failed to start server:', err);
-    process.exit(1);
-  });
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

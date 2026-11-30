@@ -201,7 +201,7 @@ export class ImageService {
   }> {
     let buffer: Buffer;
     if (typeof input === 'string') {
-      const cleanB64 = input.replace(/^data:image\/[a-z0-9.+]+;base64,/i, '');
+      const cleanB64 = input.replace(/^data:[^;]*;base64,/i, '');
       buffer = Buffer.from(cleanB64, 'base64');
     } else {
       buffer = input;
@@ -254,12 +254,12 @@ export class ImageService {
         const animPath = path.join(diskDir, 'animated.gif');
         const origPath = path.join(diskDir, 'original.gif');
 
-        if (!fs.existsSync(animPath)) {
-          if (fs.existsSync(origPath)) {
-            try { fs.copyFileSync(origPath, animPath); } catch {}
-          } else {
-            try { fs.writeFileSync(animPath, buffer); } catch {}
+        try {
+          if (!fs.existsSync(animPath) || fs.statSync(animPath).size !== buffer.length) {
+            fs.writeFileSync(animPath, buffer);
           }
+        } catch {
+          try { fs.writeFileSync(animPath, buffer); } catch {}
         }
 
         existing.mimeType = 'image/gif';
@@ -296,22 +296,22 @@ export class ImageService {
       };
     }
 
-    // 2. Validate Image via Sharp
-    const image = sharp(buffer);
-    const meta = await image.metadata();
+    // 2. SPECIAL HANDLING: Full Animated GIF Support (before Sharp, so large/complex GIFs never fail Sharp pixel limits)
+    if (isBufferGif) {
+      let gifWidth = 500;
+      let gifHeight = 500;
+      try {
+        // GIF87a / GIF89a header stores width at bytes 6..7 and height at bytes 8..9 (little-endian)
+        if (buffer.length >= 10) {
+          const w = buffer.readUInt16LE(6);
+          const h = buffer.readUInt16LE(8);
+          if (w > 0 && h > 0) {
+            gifWidth = w;
+            gifHeight = h;
+          }
+        }
+      } catch {}
 
-    if (!meta.width || !meta.height) {
-      throw new Error('Invalid image asset format');
-    }
-
-    const originalWidth = meta.width;
-    const originalHeight = meta.height;
-    const mimeType = meta.format ? `image/${meta.format}` : 'image/jpeg';
-
-    // SPECIAL HANDLING: Full Animated GIF Support
-    // Preserves 100% of animation frames, loop counts, and timing for animated GIFs
-    const isGif = meta.format === 'gif' || filename.toLowerCase().endsWith('.gif') || buffer.slice(0, 3).toString() === 'GIF';
-    if (isGif) {
       const gifKey = `${hash}/animated.gif`;
       const gifUrl = await storage.save(gifKey, buffer, 'image/gif');
 
@@ -319,13 +319,13 @@ export class ImageService {
         hash,
         originalSize: buffer.length,
         mimeType: 'image/gif',
-        width: originalWidth,
-        height: originalHeight,
+        width: gifWidth,
+        height: gifHeight,
         variants: {
-          thumb: { key: gifKey, url: gifUrl, size: buffer.length, width: originalWidth, height: originalHeight, format: 'gif' },
-          preview: { key: gifKey, url: gifUrl, size: buffer.length, width: originalWidth, height: originalHeight, format: 'gif' },
-          highres: { key: gifKey, url: gifUrl, size: buffer.length, width: originalWidth, height: originalHeight, format: 'gif' },
-          original: { key: gifKey, url: gifUrl, size: buffer.length, width: originalWidth, height: originalHeight, format: 'gif' },
+          thumb: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          preview: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          highres: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          original: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
         },
         refCount: 1,
         createdAt: new Date().toISOString(),
@@ -339,32 +339,61 @@ export class ImageService {
         thumbnailUrl: gifUrl,
         highResUrl: gifUrl,
         hash,
-        width: originalWidth,
-        height: originalHeight,
+        width: gifWidth,
+        height: gifHeight,
         size: buffer.length,
         isDuplicate: false,
       };
     }
 
-    // 3. Smart High-Efficiency WebP (Single Master File):
-    // Ultra-optimized 800x1000 WebP at 85% quality: crystal-sharp on 4K/Retina displays & maximum zoom,
-    // stripped of unneeded camera EXIF metadata, weighing only ~35-50 KB (90%+ storage savings).
+    // 3. Validate non-GIF Image via Sharp
+    const image = sharp(buffer);
+    const meta = await image.metadata();
+
+    if (!meta.width || !meta.height) {
+      throw new Error('Invalid image asset format');
+    }
+
+    const originalWidth = meta.width;
+    const originalHeight = meta.height;
+
+    // 3. Smart High-Efficiency WebP (Preview & High-Res Master Variants):
+    // Standard preview: 1000x1200 WebP at 85% quality for ultra-fast canvas loading
     const previewBuffer = await sharp(buffer)
       .rotate()
-      .resize(800, 1000, { fit: 'inside', withoutEnlargement: true })
+      .resize(1000, 1200, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 85, effort: 4 })
       .toBuffer();
 
-    // 4. Save Single Master Variant in Object Storage
+    // High-res variant: up to 2048x2048 at 90% quality for crisp 3.5x camera zoom & Retina displays
+    const highresBuffer = await sharp(buffer)
+      .rotate()
+      .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 90, effort: 4 })
+      .toBuffer();
+
+    // 4. Save Variants in Object Storage
     const previewKey = `${hash}/preview.webp`;
     const previewUrl = await storage.save(previewKey, previewBuffer, 'image/webp');
 
-    const variantInfo: ImageVariantInfo = {
+    const highresKey = `${hash}/highres.webp`;
+    const highresUrl = await storage.save(highresKey, highresBuffer, 'image/webp');
+
+    const previewVariant: ImageVariantInfo = {
       key: previewKey,
       url: previewUrl,
       size: previewBuffer.length,
-      width: Math.min(800, originalWidth),
-      height: Math.min(1000, originalHeight),
+      width: Math.min(1000, originalWidth),
+      height: Math.min(1200, originalHeight),
+      format: 'webp',
+    };
+
+    const highresVariant: ImageVariantInfo = {
+      key: highresKey,
+      url: highresUrl,
+      size: highresBuffer.length,
+      width: Math.min(2048, originalWidth),
+      height: Math.min(2048, originalHeight),
       format: 'webp',
     };
 
@@ -376,9 +405,9 @@ export class ImageService {
       width: originalWidth,
       height: originalHeight,
       variants: {
-        thumb: variantInfo,
-        preview: variantInfo,
-        highres: variantInfo,
+        thumb: previewVariant,
+        preview: previewVariant,
+        highres: highresVariant,
       },
       refCount: 1,
       createdAt: new Date().toISOString(),
@@ -390,7 +419,7 @@ export class ImageService {
     return {
       imageUrl: previewUrl,
       thumbnailUrl: previewUrl,
-      highResUrl: previewUrl,
+      highResUrl: highresUrl,
       hash,
       width: originalWidth,
       height: originalHeight,
@@ -460,7 +489,7 @@ export class ImageService {
               if (hasAnim && f !== 'animated.gif') {
                 freedBytes += fs.statSync(filePath).size;
                 fs.unlinkSync(filePath);
-              } else if (!hasAnim && f !== 'preview.webp') {
+              } else if (!hasAnim && f !== 'preview.webp' && f !== 'highres.webp') {
                 freedBytes += fs.statSync(filePath).size;
                 fs.unlinkSync(filePath);
               }

@@ -939,8 +939,7 @@ class Database {
           const isFollowing =
             this.isUserFollowing(viewerId, resolvedCreator) ||
             this.isUserFollowing(viewerUsername, resolvedCreator) ||
-            (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false) ||
-            this.isUserFollowing(resolvedCreator, viewerUsername);
+            (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
           return { ...s, creatorName: resolvedCreator, isLocked: !isFollowing };
         }
         return { ...s, creatorName: resolvedCreator };
@@ -1139,8 +1138,7 @@ class Database {
           if (isOwner) return { ...s, creatorName: resolvedCreator, isLocked: false };
           const isFollowing = this.isUserFollowing(viewerId, resolvedCreator) ||
                               this.isUserFollowing(viewerUsername, resolvedCreator) ||
-                              (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false) ||
-                              this.isUserFollowing(resolvedCreator, viewerUsername);
+                              (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
           return { ...s, creatorName: resolvedCreator, isLocked: !isFollowing };
         }
         return { ...s, creatorName: resolvedCreator };
@@ -1287,7 +1285,7 @@ class Database {
     users: Array<{ id: string; username: string; displayName: string; avatarUrl?: string; isPrivate?: boolean; spotCount: number }>;
     hashtags: Array<{ tag: string; count: number }>;
     locations: Array<{ name: string; spotCount: number }>;
-    spots: Array<{ id: string; headline: string; title?: string; creatorName: string; imageUrl?: string; tier: string }>;
+    spots: Array<{ id: string; headline: string; title?: string; description?: string; creatorName: string; imageUrl?: string; tier: string }>;
   } {
     const raw = (query || '').trim();
     const isAtMention = raw.startsWith('@');
@@ -1339,9 +1337,13 @@ class Database {
 
       for (const s of this.data.spots) {
         if (s.status === 'hidden') continue;
-        const allTags = [...(s.tags || []), ...(s.content?.tags || [])];
-        for (const t of allTags) {
-          const norm = (t.startsWith('#') ? t : `#${t}`).toLowerCase();
+        const inlineText = `${s.title || ''} ${s.description || ''} ${s.content?.title || ''} ${s.content?.description || ''}`;
+        const inlineMatches = inlineText.match(/#[a-zA-Z0-9_]+/g) || [];
+        const spotTags = new Set(
+          [...(s.tags || []), ...(s.content?.tags || []), ...inlineMatches]
+            .map(t => (t.startsWith('#') ? t : `#${t}`).toLowerCase())
+        );
+        for (const norm of spotTags) {
           tagCounts.set(norm, (tagCounts.get(norm) || 0) + 1);
         }
       }
@@ -1400,13 +1402,15 @@ class Database {
           const headline = (s.content?.headline || '').toLowerCase();
           const title = (s.title || s.content?.title || '').toLowerCase();
           const creator = (s.creatorName || '').toLowerCase();
-          return headline.includes(clean) || title.includes(clean) || creator.includes(clean);
+          const description = (s.description || s.content?.description || '').toLowerCase();
+          return headline.includes(clean) || title.includes(clean) || creator.includes(clean) || description.includes(clean);
         })
         .slice(0, limit)
         .map(s => ({
           id: s.id,
           headline: s.content?.headline || s.title || s.creatorName,
           title: s.title || s.content?.title,
+          description: s.description || s.content?.description,
           creatorName: s.creatorName,
           imageUrl: s.content?.imageUrl,
           tier: s.tier,
@@ -1674,56 +1678,29 @@ class Database {
       this.data.follows.splice(existingIdx, 1);
       followStatus = 'not_following';
     } else {
-      // Check if target account is private
+      // Always create a pending follow request so the creator must accept before unlocking Friends-Only Pops
       const targetUser = this.getUserById(targetId) || this.getUserByUsername(targetInput);
-      const isPrivate = targetUser?.isPrivate ?? false;
-
-      const followerUser = this.getUserById(followerId) || this.getUserByUsername(followerInput);
       const followerName = followerUser?.displayName || followerInput;
       const targetName = targetUser?.displayName || targetInput;
 
-      if (isPrivate) {
-        // Pending Follow Request (Instagram logic: approval required)
-        followStatus = 'pending';
-        this.data.follows.push({
-          id: `flw_req_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          followerId,
-          followingId: targetId,
-          status: 'pending',
-          createdAt: new Date().toISOString(),
-        });
+      followStatus = 'pending';
+      this.data.follows.push({
+        id: `flw_req_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        followerId,
+        followingId: targetId,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      });
 
-        this.addActivity({
-          id: `act_${Date.now()}`,
-          type: 'shared',
-          spotId: 'network',
-          creatorName: followerName,
-          tier: 'mini_pop',
-          message: `${followerName} requested to follow @${targetName}. 📩`,
-          timestamp: new Date().toISOString(),
-        });
-      } else {
-        // Instant Follow for Public Profile
-        followStatus = 'accepted';
-        this.data.follows.push({
-          id: `flw_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-          followerId,
-          followingId: targetId,
-          status: 'accepted',
-          createdAt: new Date().toISOString(),
-          acceptedAt: new Date().toISOString(),
-        });
-
-        this.addActivity({
-          id: `act_${Date.now()}`,
-          type: 'shared',
-          spotId: 'network',
-          creatorName: followerName,
-          tier: 'mini_pop',
-          message: `${followerName} started following @${targetName}! ✨`,
-          timestamp: new Date().toISOString(),
-        });
-      }
+      this.addActivity({
+        id: `act_${Date.now()}`,
+        type: 'shared',
+        spotId: 'network',
+        creatorName: followerName,
+        tier: 'mini_pop',
+        message: `${followerName} requested to follow @${targetName}. 📩`,
+        timestamp: new Date().toISOString(),
+      });
     }
 
     const counts = this.getFollowCounts(targetInput);
@@ -1743,7 +1720,7 @@ class Database {
     this.save();
     return {
       followStatus,
-      isFollowing: followStatus === 'accepted',
+      isFollowing: (followStatus as FollowStatus) === 'accepted',
       isRequested: followStatus === 'pending',
       followersCount: counts.followersCount,
       followingCount: counts.followingCount,

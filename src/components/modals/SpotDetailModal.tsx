@@ -6,6 +6,8 @@ import { SpotCard } from '../canvas/SpotCard';
 import { SpotAudioPlayer } from '../audio/SpotAudioPlayer';
 import { MentionHashtagPopover } from '../common/MentionHashtagPopover';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { AppIcon } from '../common/AppIcon';
+import { FriendsOnlyLockedCard } from '../reels/FriendsOnlyLockedCard';
 
 const QUICK_REACTIONS = ['🔥', '❤️', '👏', '😂', '😮', '🚀', '💯'];
 
@@ -23,6 +25,7 @@ interface SpotDetailModalProps {
   onRequireLogin?: () => void;
   onStartCreate?: (spot?: Spot) => void;
   onClaimNearby?: (spot: Spot) => void;
+  onSearchTag?: (tag: string) => void;
 }
 
 export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
@@ -39,6 +42,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   onRequireLogin,
   onStartCreate,
   onClaimNearby,
+  onSearchTag,
 }) => {
   if (!spot) return null;
 
@@ -163,15 +167,46 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   const [unlockedLocally, setUnlockedLocally] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('spotpop_followed_creators');
-      const set = saved ? new Set<string>(JSON.parse(saved)) : new Set<string>();
-      setFollowedUsernames(set);
-      setIsFollowing(set.has(spot.creatorName));
-    } catch { }
-  }, [spot.creatorName]);
+    let cancelled = false;
+    if (!currentUser || !spot.creatorName || isOwner) {
+      setIsFollowing(false);
+      setIsRequested(false);
+      setUnlockedLocally(false);
+      return;
+    }
 
-  const isSpotLocked = Boolean(spot.isLocked && !isOwner && !isFollowing && !unlockedLocally);
+    // Sync authoritative follow status from backend (accepted vs pending vs not_following)
+    api.getCreatorProfile(spot.creatorName)
+      .then((res) => {
+        if (cancelled) return;
+        const status = res.followStatus;
+        if (status === 'accepted') {
+          setIsFollowing(true);
+          setIsRequested(false);
+          setUnlockedLocally(true);
+        } else if (status === 'pending') {
+          setIsFollowing(false);
+          setIsRequested(true);
+          setUnlockedLocally(false);
+        } else {
+          setIsFollowing(false);
+          setIsRequested(false);
+          setUnlockedLocally(false);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setIsFollowing(false);
+        setIsRequested(false);
+        setUnlockedLocally(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [spot.creatorName, spot.id, currentUser?.id, isOwner]);
+
+  const isSpotLocked = Boolean(spot.isLocked && !isOwner && !unlockedLocally);
 
   const handleToggleFollowUser = async (targetUsername: string) => {
     if (!currentUser) {
@@ -605,19 +640,20 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                   onOpenCreatorProfile(spot.creatorName);
                 }
               }}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer border border-white/10"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-xs font-semibold transition-colors cursor-pointer border border-white/10"
               title="See Creator Account & Pops"
             >
               <span>Account</span>
-              <span className="text-[10px] text-slate-400">↗</span>
+              <AppIcon name="external" size={12} className="text-slate-400" />
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               title="Close"
+              aria-label="Close"
             >
-              ✕
+              <AppIcon name="close" size={18} />
             </button>
           </div>
         </div>
@@ -640,6 +676,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
               width={spot.width}
               height={spot.height}
               isLocked={isSpotLocked}
+              canvasZoom={2}
             />
           </div>
         </div>
@@ -648,36 +685,13 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
         <div className="flex-1 overflow-y-auto p-5 space-y-4 no-scrollbar">
           {/* FRIENDS ONLY UNLOCK PROMPT */}
           {isSpotLocked && (
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-pink-950/40 via-purple-950/30 to-slate-900/40 border border-pink-500/40 flex flex-col items-center text-center gap-2.5 shadow-xl animate-fade-in">
-              <div className="w-11 h-11 rounded-full bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-2xl animate-bounce shadow-lg shadow-pink-500/30">
-                🔒
-              </div>
-              <div>
-                <h4 className="text-sm font-bold text-white font-outfit">Friends Only Pop</h4>
-                <p className="text-xs text-white/70 max-w-xs mt-0.5 leading-snug">
-                  Only followers of @{spot.creatorName} can see this photo, drawing, and voice memory.
-                </p>
-              </div>
-              {isRequested ? (
-                <div className="mt-1 flex flex-col items-center gap-1.5 w-full">
-                  <div className="px-4 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/40 text-xs font-bold flex items-center gap-2">
-                    <span>⏳</span>
-                    <span>Follow Requested — Waiting for Approval</span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 text-center max-w-xs">
-                    This account is private. As soon as @{spot.creatorName} accepts your request, this Pop will unlock.
-                  </p>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={isFollowingLoading}
-                  onClick={handleFollowToUnlock}
-                  className="mt-1 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF4EAA] hover:to-purple-500 active:scale-95 text-white text-xs font-bold shadow-lg shadow-pink-500/30 transition-all cursor-pointer flex items-center gap-1.5"
-                >
-                  <span>{isFollowingLoading ? 'Sending Request...' : `+ Follow @${spot.creatorName} to Unlock`}</span>
-                </button>
-              )}
+            <div className="flex justify-center w-full my-2">
+              <FriendsOnlyLockedCard
+                creatorName={spot.creatorName}
+                isRequested={isRequested}
+                onRequestFollow={handleFollowToUnlock}
+                className="w-full"
+              />
             </div>
           )}
 
@@ -821,31 +835,81 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
           {((spot.title || spot.content?.title) || (spot.location || spot.content?.location) || (spot.description || spot.content?.description) || (spot.tags && spot.tags.length > 0) || (spot.content?.tags && spot.content.tags.length > 0)) && (
             <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-left">
               {(spot.title || spot.content?.title) && (
-                <h3 className="text-sm font-bold text-white font-outfit">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const title = spot.title || spot.content?.title || '';
+                    if (title && onSearchTag) {
+                      onClose();
+                      onSearchTag(title);
+                    }
+                  }}
+                  className={`text-sm font-bold text-white font-outfit text-left block w-full ${
+                    onSearchTag ? 'hover:text-pink-300 hover:underline cursor-pointer transition-colors' : ''
+                  }`}
+                  title={onSearchTag ? 'Click to search Pops with this title' : undefined}
+                >
                   {spot.title || spot.content?.title}
-                </h3>
+                </button>
               )}
               {(spot.location || spot.content?.location) && (
-                <div className="flex items-center gap-1.5 text-xs text-amber-300 font-medium">
-                  <span>📍</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const loc = spot.location || spot.content?.location || '';
+                    if (loc && onSearchTag) {
+                      onClose();
+                      onSearchTag(loc);
+                    }
+                  }}
+                  className={`flex items-center gap-1.5 text-xs text-amber-300 font-medium text-left ${onSearchTag ? 'hover:text-amber-200 hover:underline cursor-pointer' : ''}`}
+                  title={onSearchTag ? 'Click to see all Pops at this location' : undefined}
+                >
+                  <AppIcon name="location" size={13} className="text-amber-400" />
                   <span>{spot.location || spot.content?.location}</span>
-                </div>
+                </button>
               )}
               {(spot.description || spot.content?.description) && (
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const desc = spot.description || spot.content?.description || '';
+                    if (desc && onSearchTag) {
+                      onClose();
+                      onSearchTag(desc);
+                    }
+                  }}
+                  className={`text-xs text-slate-300 leading-relaxed text-left block w-full ${
+                    onSearchTag ? 'hover:text-pink-300 hover:underline cursor-pointer transition-colors' : ''
+                  }`}
+                  title={onSearchTag ? 'Click to search Pops with this description' : undefined}
+                >
                   {spot.description || spot.content?.description}
-                </p>
+                </button>
               )}
               {((spot.tags && spot.tags.length > 0) || (spot.content?.tags && spot.content.tags.length > 0)) && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  {Array.from(new Set([...(spot.tags || []), ...(spot.content?.tags || [])])).map((tag) => (
-                    <span
-                      key={tag}
-                      className="text-[11px] px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/25 font-mono font-medium"
-                    >
-                      {tag}
-                    </span>
-                  ))}
+                  {Array.from(new Set([...(spot.tags || []), ...(spot.content?.tags || [])])).map((tag) => {
+                    const formattedTag = tag.startsWith('#') ? tag : `#${tag}`;
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => {
+                          if (onSearchTag) {
+                            onClose();
+                            onSearchTag(formattedTag);
+                          }
+                        }}
+                        className={`text-[11px] px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/25 font-mono font-medium transition-all ${
+                          onSearchTag ? 'hover:bg-purple-500/35 hover:text-white hover:border-purple-400/60 active:scale-95 cursor-pointer' : ''
+                        }`}
+                        title={onSearchTag ? `See all Pops with ${formattedTag}` : undefined}
+                      >
+                        {formattedTag}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -917,9 +981,10 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                             type="button"
                             onClick={() => handleDisconnectSpot(cs.id)}
                             title="Disconnect pop"
-                            className="text-slate-500 hover:text-rose-400 text-[10px]"
+                            aria-label="Disconnect pop"
+                            className="text-slate-500 hover:text-rose-400 text-[10px] cursor-pointer"
                           >
-                            ✕
+                            <AppIcon name="close" size="xs" />
                           </button>
                         )}
                       </div>
@@ -960,9 +1025,12 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                     }`}
                   title={isLiked ? 'Unlike' : 'Like'}
                 >
-                  <svg className={`w-4 h-4 fill-current ${isLiked ? 'text-rose-500' : 'text-white/70'}`} viewBox="0 0 24 24">
-                    <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                  </svg>
+                  <AppIcon
+                    name="heart"
+                    size={16}
+                    fill={isLiked ? 'currentColor' : 'none'}
+                    className={isLiked ? 'text-rose-500' : 'text-white/70'}
+                  />
                   <span>{likeCount}</span>
                 </button>
 
@@ -976,9 +1044,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                     }`}
                   title={isCommentsOpen ? 'Hide Comments' : 'View Comments'}
                 >
-                  <svg className="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
+                  <AppIcon name="comment" size={16} className={isCommentsOpen ? 'text-cyan-300' : 'text-white/70'} />
                   <span>{commentCount}</span>
                 </button>
               </div>
@@ -1045,9 +1111,11 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsCommentsOpen(false)}
-                  className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                  className="text-xs text-slate-400 hover:text-white cursor-pointer flex items-center gap-1"
+                  aria-label="Close comments"
                 >
-                  ✕ Close
+                  <AppIcon name="close" size="xs" />
+                  <span>Close</span>
                 </button>
               </div>
 
@@ -1260,15 +1328,17 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={() => onFlyToSpot(spot)}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>🎯 Center on Canvas</span>
+              <AppIcon name="crosshair" size={16} className="text-[#00F0FF]" />
+              <span>Center on Canvas</span>
             </button>
             <button
               onClick={handleCopyLink}
-              className="py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              className="py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>{copiedLink ? 'Copied! ✓' : '🔗 Link'}</span>
+              <AppIcon name={copiedLink ? "check" : "link"} size={16} className={copiedLink ? "text-emerald-400" : "text-white/70"} />
+              <span>{copiedLink ? 'Copied!' : 'Link'}</span>
             </button>
           </div>
 
@@ -1387,9 +1457,10 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowConnectPicker(false)}
-                className="text-slate-400 hover:text-white text-sm"
+                className="text-slate-400 hover:text-white text-sm cursor-pointer"
+                aria-label="Close"
               >
-                ✕
+                <AppIcon name="close" size="xs" />
               </button>
             </div>
 

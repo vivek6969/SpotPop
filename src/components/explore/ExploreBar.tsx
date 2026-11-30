@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Spot } from '../../types';
 import { api } from '../../services/api';
 import { HorizontalScroll } from '../common/HorizontalScroll';
+import { AppIcon, AppIconName } from '../common/AppIcon';
 
 interface ExploreBarProps {
   onSelectSpot: (spot: Spot) => void;
@@ -56,27 +57,29 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
       <div className="pointer-events-auto flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#090A0F]/85 backdrop-blur-md border border-white/10 shadow-xl overflow-x-auto no-scrollbar mx-auto">
         <button
           onClick={() => setIsExpanded(prev => !prev)}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold text-xs transition-all whitespace-nowrap ${
+          className={`flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold text-xs transition-all whitespace-nowrap cursor-pointer ${
             isExpanded
               ? 'bg-gradient-to-r from-[#FF2E93] to-[#FF5EAA] text-white shadow-md shadow-pink-500/20'
               : 'bg-white/10 text-slate-200 hover:bg-white/15 hover:text-white'
           }`}
         >
-          <span>🧭 Explore</span>
-          <span className="text-[10px] bg-black/30 px-1.5 py-0.5 rounded-md font-mono">
-            {isExpanded ? 'Hide ▲' : 'Open ▼'}
+          <AppIcon name="explore" size={15} />
+          <span>Explore</span>
+          <span className="text-[10px] bg-black/30 px-1.5 py-0.5 rounded-md flex items-center gap-1 font-mono">
+            <span>{isExpanded ? 'Hide' : 'Open'}</span>
+            <AppIcon name={isExpanded ? 'chevron-up' : 'chevron-down'} size={11} />
           </span>
         </button>
 
         {/* Quick Filter Chips directly visible on the bar */}
         <HorizontalScroll className="gap-1 min-w-0" wrapperClassName="min-w-0 flex-1">
           {[
-            { id: 'trending', label: '🔥 Trending', sort: 'trending', cat: 'all', tier: 'all' },
-            { id: 'newest', label: '⚡ Newest', sort: 'newest', cat: 'all', tier: 'all' },
-            { id: 'photos', label: '📸 Photos', sort: 'trending', cat: 'photo', tier: 'big_pop' },
-            { id: 'notes', label: '📝 Sticky Notes', sort: 'trending', cat: 'notes', tier: 'mini_pop' },
-            { id: 'art', label: '🎨 Artwork', sort: 'views', cat: 'art', tier: 'big_pop' },
-            { id: 'quotes', label: '💬 Quotes', sort: 'views', cat: 'quotes', tier: 'all' },
+            { id: 'trending', label: 'Trending', icon: 'trending' as AppIconName, sort: 'trending', cat: 'all', tier: 'all' },
+            { id: 'newest', label: 'Newest', icon: 'newest' as AppIconName, sort: 'newest', cat: 'all', tier: 'all' },
+            { id: 'photos', label: 'Photos', icon: 'photos' as AppIconName, sort: 'trending', cat: 'photo', tier: 'big_pop' },
+            { id: 'notes', label: 'Sticky Notes', icon: 'sticky' as AppIconName, sort: 'trending', cat: 'notes', tier: 'mini_pop' },
+            { id: 'art', label: 'Artwork', icon: 'artwork' as AppIconName, sort: 'views', cat: 'art', tier: 'big_pop' },
+            { id: 'quotes', label: 'Quotes', icon: 'quotes' as AppIconName, sort: 'views', cat: 'quotes', tier: 'all' },
           ].map((chip) => {
             const isChipActive =
               isExpanded &&
@@ -93,13 +96,14 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
                   setActiveTier(chip.tier as any);
                   if (!isExpanded) setIsExpanded(true);
                 }}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
                   isChipActive
                     ? 'bg-white text-slate-900 shadow-sm font-bold'
                     : 'text-slate-300 hover:text-white hover:bg-white/10'
                 }`}
               >
-                {chip.label}
+                <AppIcon name={chip.icon} size={14} className={isChipActive ? 'text-slate-900' : 'text-slate-400'} />
+                <span>{chip.label}</span>
               </button>
             );
           })}
@@ -151,10 +155,11 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
               {/* Close Button */}
               <button
                 onClick={() => setIsExpanded(false)}
-                className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center transition-colors text-xs"
+                className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                 title="Collapse"
+                aria-label="Collapse Explore"
               >
-                ✕
+                <AppIcon name="close" size={14} />
               </button>
             </div>
           </div>

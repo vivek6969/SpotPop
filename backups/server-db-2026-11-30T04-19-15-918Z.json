@@ -69,7 +69,7 @@
       "createdAt": "2026-11-26T11:42:35.095Z",
       "ownedSpotIds": [],
       "passwordHash": "2079dc024f035bef5b17ea16d655e007:1e7e4935345be5e8e5e8e8606d84c749c32b75d5a1719240cb02c99832e98f8edff24c806435321ebd9cf1c0db8837e91a94333f2e942bb394ca358535036b13",
-      "followersCount": 1
+      "followersCount": 2
     },
     {
       "id": "usr_1795693432882_fzeb",
@@ -119,6 +119,43 @@
       "ownedSpotIds": [],
       "followersCount": 0,
       "followingCount": 0
+    },
+    {
+      "id": "usr_1795983818240_0mud",
+      "email": "vivek@spotpop.in",
+      "username": "vivek",
+      "displayName": "Vivek",
+      "role": "user",
+      "passwordHash": "0fc617c36e48ff251183d90f7ee05b8d:3ad6714741300c1aec7b8ac6a55bfb9e218aeb02eca7dadce5d4dc5eb17e76f4ae027d83a352c9ebbca07d6ea96d041831209b9b01b363e57f08133b7efafae3",
+      "createdAt": "2026-11-29T20:23:38.315Z",
+      "ownedSpotIds": []
+    },
+    {
+      "id": "usr_1795983857789_5nc0",
+      "email": "vivek@gmail.com",
+      "username": "vivekr",
+      "displayName": "vivek",
+      "role": "user",
+      "passwordHash": "e804b6f4f8b569d45ab3c339bdbe9a60:3ad0133ce647cd272ab33b3a93ac8dd023c330a7d47d7d946df22c8485dece4fb63bcd4b671c421dfd67456731f9076e62afa4af34e8aca0e5dbd8910c9783f5",
+      "createdAt": "2026-11-29T20:24:17.856Z",
+      "ownedSpotIds": [],
+      "followingCount": 0
+    },
+    {
+      "id": "usr_1795984301083_5e6t",
+      "email": "riya@spotpop.in",
+      "username": "riya",
+      "displayName": "Riya",
+      "role": "user",
+      "passwordHash": "7648cb52d87a22c98915287361906647:291f3f39832ba39cccd609dea173b09def9c8b6c773d13cd7588c71b313c5642afaa1d9d2c4bb13480d80d1a4a37a3dbed2aec9c1dbafb572075d33b5a2deeb6",
+      "createdAt": "2026-11-29T20:31:41.147Z",
+      "ownedSpotIds": [],
+      "bio": "Creator on SpotPop. Claimed 0 spots on the permanent canvas.",
+      "avatarUrl": "/uploads/images/fc23fa62fc89df81/preview.webp",
+      "websiteUrl": "",
+      "category": "Creator",
+      "isPrivate": false,
+      "followingCount": 1
     }
   ],
   "spots": [
@@ -208,7 +245,7 @@
       "visibility": "public",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 3,
+      "viewsCount": 9,
       "sharesCount": 0,
       "orderId": "ord_1795755069937_p0k0"
     },
@@ -298,7 +335,7 @@
       "visibility": "public",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 3,
+      "viewsCount": 9,
       "sharesCount": 0,
       "orderId": "ord_1795755094694_49fq"
     },
@@ -388,7 +425,7 @@
       "visibility": "friends_only",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 3,
+      "viewsCount": 9,
       "sharesCount": 0,
       "orderId": "ord_1795755132180_lfgg"
     }
@@ -6007,6 +6044,51 @@
       "tier": "mini_pop",
       "message": "v_guest_visitor started following @someuser! ✨",
       "timestamp": "2026-11-27T05:03:28.758Z"
+    },
+    {
+      "id": "act_1795984161505",
+      "type": "shared",
+      "spotId": "network",
+      "creatorName": "vivek",
+      "tier": "mini_pop",
+      "message": "vivek started following @user3! ✨",
+      "timestamp": "2026-11-29T20:29:21.505Z"
+    },
+    {
+      "id": "act_1795984179603",
+      "type": "shared",
+      "spotId": "network",
+      "creatorName": "vivek",
+      "tier": "mini_pop",
+      "message": "vivek started following @user3! ✨",
+      "timestamp": "2026-11-29T20:29:39.603Z"
+    },
+    {
+      "id": "act_1795984767470",
+      "type": "shared",
+      "spotId": "network",
+      "creatorName": "Riya",
+      "tier": "mini_pop",
+      "message": "Riya started following @user3! ✨",
+      "timestamp": "2026-11-29T20:39:27.470Z"
+    },
+    {
+      "id": "act_1795984799770",
+      "type": "shared",
+      "spotId": "network",
+      "creatorName": "Riya",
+      "tier": "mini_pop",
+      "message": "Riya started following @user3! ✨",
+      "timestamp": "2026-11-29T20:39:59.770Z"
+    },
+    {
+      "id": "act_1795985014838",
+      "type": "shared",
+      "spotId": "network",
+      "creatorName": "Riya",
+      "tier": "mini_pop",
+      "message": "Riya started following @user3! ✨",
+      "timestamp": "2026-11-29T20:43:34.838Z"
     }
   ],
   "systemSettings": {
@@ -6127,6 +6209,14 @@
       "status": "accepted",
       "createdAt": "2026-11-27T05:03:28.758Z",
       "acceptedAt": "2026-11-27T05:03:28.758Z"
+    },
+    {
+      "id": "flw_1795985014838_1gp9",
+      "followerId": "usr_1795984301083_5e6t",
+      "followingId": "usr_1795693355095_ejb8",
+      "status": "accepted",
+      "createdAt": "2026-11-29T20:43:34.838Z",
+      "acceptedAt": "2026-11-29T20:43:34.838Z"
     }
   ]
 }

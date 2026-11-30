@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { SpotShape, FrameStyle, StickerItem, SpotContent, SpotLayer } from '../../types';
 import { getPhotoFilterStyle, getCleanFontFamily } from '../../utils/photoFilters';
 import { DEFAULT_SPOT_FALLBACK_SVG } from '../modals/editor/constants';
+import { AppIcon } from '../common/AppIcon';
 
 export interface SpotCardProps {
   tier?: 'mini_pop' | 'big_pop';
@@ -14,6 +15,7 @@ export interface SpotCardProps {
   width?: number;
   height?: number;
   scale?: number;
+  canvasZoom?: number;
   // Interactive Editor Props
   interactive?: boolean;
   hideAudioBar?: boolean;
@@ -50,6 +52,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
   width,
   height,
   scale = 1,
+  canvasZoom,
   interactive = false,
   hideAudioBar = false,
   isLocked = false,
@@ -1125,6 +1128,13 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
   const photoFlipTransform = photoFilterObj.transform !== 'none' ? photoFilterObj.transform : '';
   const shouldFilterCard = (tier === 'mini_pop' || !content.imageUrl) && Boolean(photoFilterCss);
 
+  // Dynamic High-Resolution Asset & Zoom Clarity Logic
+  const isHighZoom = (canvasZoom && canvasZoom > 1.05) || (scale && scale > 1.05) || (photoZoom > 1.15) || interactive;
+  const highResUrl = content.imageUrl && content.imageUrl.includes('/uploads/images/') && content.imageUrl.endsWith('/preview.webp')
+    ? content.imageUrl.replace('/preview.webp', '/highres.webp')
+    : content.imageUrl;
+  const activeImageUrl = (isHighZoom && highResUrl) ? highResUrl : content.imageUrl;
+
   // Active selection states
   const isHeadlineSelected = interactive && selectedItemId === 'headline';
   const isSubtextSelected = interactive && selectedItemId === 'subtext';
@@ -1137,6 +1147,62 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
 
   const isTransparent = shape === 'transparent' || background === 'transparent';
   const imageFit = content.imageFit || 'cover';
+
+  // Track natural image dimensions so 'cover' renders the FULL unclipped image inside an overflow-hidden
+  // container rather than clipping via object-cover before CSS transform (pan/zoom) is applied.
+  const [imgNaturalSize, setImgNaturalSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    setImgNaturalSize(null);
+  }, [content.imageUrl]);
+
+  const handlePhotoImgLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    if (img.dataset.failed) {
+      delete img.dataset.failed;
+    }
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setImgNaturalSize((prev) =>
+        prev && prev.w === img.naturalWidth && prev.h === img.naturalHeight
+          ? prev
+          : { w: img.naturalWidth, h: img.naturalHeight }
+      );
+    }
+  };
+
+  const getPhotoImgLayoutStyle = (containerW: number, containerH: number): React.CSSProperties => {
+    if (imageFit === 'contain') {
+      return {
+        width: 'auto',
+        height: 'auto',
+        maxWidth: '100%',
+        maxHeight: '100%',
+        objectFit: 'contain',
+      };
+    }
+    if (!imgNaturalSize || imgNaturalSize.w <= 0 || imgNaturalSize.h <= 0) {
+      return {
+        width: '100%',
+        height: '100%',
+        objectFit: 'cover',
+      };
+    }
+    const imgRatio = imgNaturalSize.w / imgNaturalSize.h;
+    const containerRatio = containerW / Math.max(containerH, 1);
+    if (imgRatio > containerRatio) {
+      return {
+        height: '100%',
+        width: 'auto',
+        maxWidth: 'none',
+        maxHeight: 'none',
+      };
+    }
+    return {
+      width: '100%',
+      height: 'auto',
+      maxWidth: 'none',
+      maxHeight: 'none',
+    };
+  };
   const isGif = Boolean(
     content.imageUrl && (
       content.imageUrl.toLowerCase().includes('.gif') ||
@@ -1144,8 +1210,8 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
       content.imageUrl.includes('image/gif') ||
       content.imageUrl.includes('giphy.com') ||
       content.imageUrl.includes('tenor.com') ||
-      content.imageUrl.includes('animated') ||
-      content.imageUrl.includes('e6ac0747be70d9ca')
+      content.imageUrl.includes('animated')
+      // NOTE: Do NOT hardcode specific image hashes here — 'animated' already covers animated.gif URLs
     )
   );
   const photoCropRatio = content.photoAdjustments?.aspectRatio || 'free';
@@ -1279,7 +1345,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             🔒
           </div>
           <span className="text-[11px] font-bold text-white drop-shadow">Friends Only</span>
-          <span className="text-[9px] text-white/70 mt-0.5">Follow @{creatorName} to unlock</span>
+          <span className="text-[9px] text-white/70 mt-0.5">Request to follow @{creatorName}</span>
         </div>
       )}
 
@@ -1374,12 +1440,17 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
               }}
             >
               <img
-                src={content.imageUrl}
+                src={activeImageUrl}
+                srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                 alt="Cutout Art"
                 loading="lazy"
                 decoding="async"
                 onError={(e) => {
                   const el = e.currentTarget;
+                  if (el.src === highResUrl && content.imageUrl && highResUrl !== content.imageUrl) {
+                    el.src = content.imageUrl;
+                    return;
+                  }
                   if (!el.dataset.failed) {
                     el.dataset.failed = 'true';
                     el.src = DEFAULT_SPOT_FALLBACK_SVG;
@@ -1390,7 +1461,9 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                 style={{
                   opacity: photoOpacity,
                   filter: photoFilterCss ? `${photoFilterCss} drop-shadow(0 12px 24px rgba(0,0,0,0.6))` : 'drop-shadow(0 12px 24px rgba(0,0,0,0.6))',
-                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`,
+                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                  imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
+                  backfaceVisibility: 'hidden',
                 }}
                 draggable={false}
               />
@@ -1405,9 +1478,9 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= 2. FULL-BLEED FRAMELESS PHOTO (EDGE-TO-EDGE) ================= */}
-          {(shape === 'frameless' || shape === 'poster' || photoCropRatio === 'full') && content.imageUrl && !isTransparent && (
+          {(shape === 'frameless' || shape === 'poster' || (photoCropRatio === 'full' && shape !== 'polaroid')) && content.imageUrl && !isTransparent && (
             <div
-              className={`absolute inset-0 overflow-hidden ${interactive
+              className={`absolute inset-0 overflow-hidden flex items-center justify-center ${interactive
                 ? isPhotoSelected
                   ? 'ring-2 ring-[#FF2E93] cursor-grab active:cursor-grabbing z-25'
                   : 'cursor-pointer hover:ring-1 hover:ring-pink-400/50 z-10'
@@ -1423,23 +1496,31 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
               }}
             >
               <img
-                src={content.imageUrl}
+                src={activeImageUrl}
+                srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                 alt="Full Bleed Artwork"
                 loading="lazy"
                 decoding="async"
+                onLoad={handlePhotoImgLoad}
                 onError={(e) => {
                   const el = e.currentTarget;
+                  if (el.src === highResUrl && content.imageUrl && highResUrl !== content.imageUrl) {
+                    el.src = content.imageUrl;
+                    return;
+                  }
                   if (!el.dataset.failed) {
                     el.dataset.failed = 'true';
                     el.src = DEFAULT_SPOT_FALLBACK_SVG;
                   }
                 }}
-                className={`w-full h-full select-none pointer-events-none transition-transform duration-75 ${imageFit === 'contain' ? 'object-contain' : 'object-cover'
-                  }`}
+                className="shrink-0 select-none pointer-events-none transition-transform duration-75"
                 style={{
+                  ...getPhotoImgLayoutStyle(cardWidth, cardHeight),
                   opacity: photoOpacity,
                   filter: photoFilterCss,
-                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`,
+                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                  imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
+                  backfaceVisibility: 'hidden',
                 }}
                 draggable={false}
               />
@@ -1467,7 +1548,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= 3. POLAROID PHOTO CONTAINER ================= */}
-          {shape === 'polaroid' && !isTransparent && photoCropRatio !== 'full' && (
+          {shape === 'polaroid' && !isTransparent && (
             <div
               className={`absolute top-2.5 inset-x-2.5 bg-slate-900 overflow-hidden flex items-center justify-center ${isCircleCrop ? 'rounded-full' : 'rounded-xs'
                 } ${interactive
@@ -1504,23 +1585,40 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             >
               {content.imageUrl ? (
                 <img
-                  src={content.imageUrl}
+                  src={activeImageUrl}
+                  srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                   alt={content.headline || creatorName}
                   loading="lazy"
                   decoding="async"
+                  onLoad={handlePhotoImgLoad}
                   onError={(e) => {
                     const el = e.currentTarget;
+                    if (el.src === highResUrl && content.imageUrl && highResUrl !== content.imageUrl) {
+                      el.src = content.imageUrl;
+                      return;
+                    }
                     if (!el.dataset.failed) {
                       el.dataset.failed = 'true';
                       el.src = DEFAULT_SPOT_FALLBACK_SVG;
                     }
                   }}
-                  className={`w-full h-full select-none pointer-events-none transition-transform duration-75 ${imageFit === 'contain' ? 'object-contain' : 'object-cover'
-                    }`}
+                  className="shrink-0 select-none pointer-events-none transition-transform duration-75"
                   style={{
+                    ...getPhotoImgLayoutStyle(
+                      isCircleCrop ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58)) : (cardWidth - 20),
+                      isCircleCrop
+                        ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
+                        : photoCropRatio === '1:1'
+                          ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
+                          : photoCropRatio === '16:9'
+                            ? Math.round((cardWidth - 20) * 9 / 16)
+                            : Math.round(cardHeight * 0.58)
+                    ),
                     opacity: photoOpacity,
                     filter: photoFilterCss,
-                    transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`,
+                    transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                    imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
+                    backfaceVisibility: 'hidden',
                   }}
                   draggable={false}
                 />
@@ -1607,7 +1705,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           {/* ================= 4. FRAMED PHOTO CONTAINER FOR OTHER FRAMES (GLASS, GOLD, COMIC, STAMP, CYBER, STICKY) ================= */}
           {shape !== 'polaroid' && shape !== 'frameless' && shape !== 'poster' && photoCropRatio !== 'full' && !isTransparent && content.imageUrl && (
             <div
-              className={`absolute top-2.5 inset-x-2.5 bg-black/40 overflow-hidden ${isCircleCrop ? 'rounded-full' : 'rounded-lg'
+              className={`absolute top-2.5 inset-x-2.5 bg-black/40 overflow-hidden flex items-center justify-center ${isCircleCrop ? 'rounded-full' : 'rounded-lg'
                 } ${interactive
                   ? isPhotoSelected
                     ? 'ring-2 ring-[#FF2E93] cursor-grab active:cursor-grabbing z-25'
@@ -1637,23 +1735,40 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
               }}
             >
               <img
-                src={content.imageUrl}
+                src={activeImageUrl}
+                srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                 alt="Artwork"
                 loading="lazy"
                 decoding="async"
+                onLoad={handlePhotoImgLoad}
                 onError={(e) => {
                   const el = e.currentTarget;
+                  if (el.src === highResUrl && content.imageUrl && highResUrl !== content.imageUrl) {
+                    el.src = content.imageUrl;
+                    return;
+                  }
                   if (!el.dataset.failed) {
                     el.dataset.failed = 'true';
                     el.src = DEFAULT_SPOT_FALLBACK_SVG;
                   }
                 }}
-                className={`w-full h-full select-none pointer-events-none transition-transform duration-75 ${imageFit === 'contain' ? 'object-contain' : 'object-cover'
-                  }`}
+                className="shrink-0 select-none pointer-events-none transition-transform duration-75"
                 style={{
+                  ...getPhotoImgLayoutStyle(
+                    isCircleCrop ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50)) : (cardWidth - 20),
+                    isCircleCrop
+                      ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
+                      : photoCropRatio === '1:1'
+                        ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
+                        : photoCropRatio === '16:9'
+                          ? Math.round((cardWidth - 20) * 9 / 16)
+                          : Math.round(cardHeight * 0.50)
+                  ),
                   opacity: photoOpacity,
                   filter: photoFilterCss,
-                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`,
+                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                  imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
+                  backfaceVisibility: 'hidden',
                 }}
                 draggable={false}
               />
@@ -1769,9 +1884,10 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     }}
                     className="absolute -top-5 -right-5 w-11 h-11 flex items-center justify-center cursor-pointer z-50"
                     title="Delete Headline"
+                    aria-label="Delete Headline"
                   >
-                    <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shadow-md hover:scale-110 active:scale-95 transition-transform">
-                      ✕
+                    <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-md hover:scale-110 active:scale-95 transition-transform">
+                      <AppIcon name="close" size={10} />
                     </span>
                   </button>
                   {/* Corner Resize Handle */}
@@ -1854,9 +1970,10 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     }}
                     className="absolute -top-5 -right-5 w-11 h-11 flex items-center justify-center cursor-pointer z-50"
                     title="Delete Subtext"
+                    aria-label="Delete Subtext"
                   >
-                    <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shadow-md hover:scale-110 active:scale-95 transition-transform">
-                      ✕
+                    <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-md hover:scale-110 active:scale-95 transition-transform">
+                      <AppIcon name="close" size={10} />
                     </span>
                   </button>
                   <div
@@ -1919,10 +2036,11 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                       onUpdateContent?.({ author: '' });
                       onSelectItem?.(null);
                     }}
-                    className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shadow-md hover:scale-110 transition-transform cursor-pointer z-40"
+                    className="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform cursor-pointer z-40"
                     title="Delete Author Tag"
+                    aria-label="Delete Author Tag"
                   >
-                    ✕
+                    <AppIcon name="close" size={10} />
                   </button>
                   <div
                     onPointerDown={handleAuthorResizeDown}
@@ -2028,10 +2146,11 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                             e.stopPropagation();
                             onDeleteLayer?.(layer.id);
                           }}
-                          className="absolute -top-3.5 -right-3.5 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center text-xs font-bold shadow-lg hover:bg-rose-700 hover:scale-110 active:scale-95 transition-transform"
+                          className="absolute -top-3.5 -right-3.5 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg hover:bg-rose-700 hover:scale-110 active:scale-95 transition-transform"
                           title="Delete Layer"
+                          aria-label="Delete Layer"
                         >
-                          ✕
+                          <AppIcon name="close" size={12} />
                         </button>
 
                         {/* Resize Corner Handle on Bottom-Right */}
@@ -2215,13 +2334,14 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     }}
                     className="absolute -top-5 -left-5 w-11 h-11 flex items-center justify-center cursor-pointer z-50"
                     title="Delete Sticker"
+                    aria-label="Delete Sticker"
                   >
-                    <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center text-[10px] font-bold shadow-md hover:scale-110 active:scale-95 transition-transform">
-                      ✕
+                    <span className="w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-md hover:scale-110 active:scale-95 transition-transform">
+                      <AppIcon name="close" size={10} />
                     </span>
                   </button>
 
-                  {/* Duplicate Button (⧉) on Bottom-Left Corner with 44px Touch Target */}
+                  {/* Duplicate Button on Bottom-Left Corner with 44px Touch Target */}
                   <button
                     type="button"
                     onPointerDown={(e) => {
@@ -2231,9 +2351,10 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     }}
                     className="absolute -bottom-5 -left-5 w-11 h-11 flex items-center justify-center cursor-pointer z-50"
                     title="Duplicate Sticker"
+                    aria-label="Duplicate Sticker"
                   >
-                    <span className="w-5 h-5 rounded-full bg-cyan-500 text-white flex items-center justify-center text-[9px] font-bold shadow-md hover:scale-110 active:scale-95 transition-transform">
-                      ⧉
+                    <span className="w-5 h-5 rounded-full bg-cyan-500 text-white flex items-center justify-center shadow-md hover:scale-110 active:scale-95 transition-transform">
+                      <AppIcon name="copy" size={10} />
                     </span>
                   </button>
 
@@ -2244,7 +2365,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     title="Drag to Rotate"
                   >
                     <div className="w-5 h-5 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center shadow-md hover:scale-125 transition-transform">
-                      <span className="text-[9px] font-bold text-black">↻</span>
+                      <AppIcon name="redo" size={10} className="text-black" />
                     </div>
                   </div>
 

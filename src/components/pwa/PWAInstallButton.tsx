@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { AppIcon } from '../common/AppIcon';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -15,12 +16,10 @@ export const PWAInstallButton: React.FC = () => {
     return (
       <button
         onClick={install}
-        className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-semibold text-white shadow-xs border border-white/10 active:scale-95 transition-all"
+        className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-semibold text-white shadow-xs border border-white/10 active:scale-95 transition-all cursor-pointer"
         title="Install SpotPop as Web App"
       >
-        <svg className="w-3.5 h-3.5 text-[#FF2E93]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-        </svg>
+        <AppIcon name="download" size={14} className="text-[#FF2E93]" />
         <span>Install App</span>
       </button>
     );
@@ -32,9 +31,10 @@ export const PWAInstallButton: React.FC = () => {
       <>
         <button
           onClick={() => setShowIOSGuide(true)}
-          className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-semibold text-white shadow-xs border border-white/10 active:scale-95 transition-all"
+          className="flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/15 px-3 py-1.5 text-xs font-semibold text-white shadow-xs border border-white/10 active:scale-95 transition-all cursor-pointer"
         >
-          <span>📲 Install App</span>
+          <AppIcon name="smartphone" size={14} className="text-[#00F0FF]" />
+          <span>Install App</span>
         </button>
 
         {showIOSGuide && (

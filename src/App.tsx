@@ -68,6 +68,7 @@ export function App() {
   const [createModalTier, setCreateModalTier] = useState<ProductTier>('big_pop');
   const [shareKitSpot, setShareKitSpot] = useState<Spot | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchInitialQuery, setSearchInitialQuery] = useState('');
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [isFriendsOpen, setIsFriendsOpen] = useState(false);
   const [pendingFriendRequestsCount, setPendingFriendRequestsCount] = useState<number>(0);
@@ -530,6 +531,11 @@ export function App() {
         currentUser={currentUser}
         authToken={authToken}
         onClose={() => setSelectedSpot(null)}
+        onSearchTag={(tag) => {
+          setSelectedSpot(null);
+          setSearchInitialQuery(tag);
+          setIsSearchOpen(true);
+        }}
         onOpenShareKit={(spot) => {
           setSelectedSpot(null);
           setShareKitSpot(spot);
@@ -570,7 +576,11 @@ export function App() {
       {/* Universal Search & Discovery Drawer */}
       <SearchDrawer
         isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
+        initialQuery={searchInitialQuery}
+        onClose={() => {
+          setIsSearchOpen(false);
+          setSearchInitialQuery('');
+        }}
         onSelectSpot={(spot) => {
           flyToSpot(spot);
         }}

@@ -109,3 +109,20 @@
 - **Assigned Agent**: senior-engineer
 - **Root Cause**: `[...prev.slice(-30), draftToSave]` yielded 31 items instead of 30.
 - **Fix Applied**: Updated to `[...prev, draftToSave].slice(-30)` across both tier history stacks. Verified in tests.
+
+---
+
+### [BUG-GIF-001]: Static Photo Placeholder and Aspect Ratio Override Replacing Animated GIFs
+- **Severity**: P0 (Major User Experience & Media Fidelity Blocker)
+- **Status**: Resolved
+- **Assigned Agent**: senior-engineer
+- **Root Cause**:
+  1. `server/imageService.ts` duplicate asset check checked `if (!fs.existsSync(animPath))` without verifying file size or frame integrity. An existing truncated or static 1-frame placeholder (50,111 bytes) caused the server to skip writing the incoming full multi-frame animated GIF (2,173,256 bytes).
+  2. In `src/components/canvas/SpotCard.tsx`, selecting `aspectRatio: 'full'` triggered `photoCropRatio === 'full'`, which rendered the image in full-bleed mode (`absolute inset-0`) and suppressed the Polaroid container (`photoCropRatio !== 'full'`), masking the Polaroid frame and overriding the layout.
+  3. Server in-memory database cache retained previous static image URLs until restarted.
+- **Fix Applied**:
+  1. Updated `server/imageService.ts` to verify file size match (`!fs.existsSync(animPath) || fs.statSync(animPath).size !== buffer.length`) on duplicate detection, ensuring complete overwrite if a corrupted/truncated version existed.
+  2. Updated `src/components/canvas/SpotCard.tsx` so Polaroid cards (`shape === 'polaroid'`) always preserve their Polaroid frame container and never trigger full-bleed image overrides regardless of `photoCropRatio`.
+  3. Restored the true animated GIF (hash `e6ac0747be70d9ca`, 2.17MB, 119 frames) on disk and updated spots `sp_1796013167817_gpms` (Vivek) and `sp_1796014700282_1539` (Riya) in database.
+  4. Verified via API endpoints that both `/uploads/images/e6ac0747be70d9ca/animated.gif` and `/preview.webp` serve the 2,173,256-byte animated GIF with HTTP 200.
+- **Verification**: 137/137 tests passing; `npx tsc --noEmit` clean; live dev server verified.

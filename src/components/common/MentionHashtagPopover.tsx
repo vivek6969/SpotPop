@@ -81,7 +81,27 @@ export const MentionHashtagPopover: React.FC<MentionHashtagPopoverProps> = ({
             if (trigger === '@') {
               setUsers(data.users || []);
             } else {
-              setHashtags(data.hashtags || []);
+              const serverTags = data.hashtags || [];
+              let customTags: HashtagSuggestion[] = [];
+              try {
+                const saved = JSON.parse(localStorage.getItem('spotpop_custom_hashtags') || '[]');
+                const cleanQ = (token || '').trim().replace(/^#/, '').toLowerCase();
+                if (Array.isArray(saved)) {
+                  customTags = saved
+                    .filter((t): t is string => typeof t === 'string')
+                    .map((t) => (t.startsWith('#') ? t : `#${t}`))
+                    .filter((t) => !cleanQ || t.toLowerCase().includes(cleanQ))
+                    .map((tag) => ({ tag, count: 1 }));
+                }
+              } catch { }
+              const seen = new Set<string>();
+              const merged = [...customTags, ...serverTags].filter((item) => {
+                const key = item.tag.toLowerCase();
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+              });
+              setHashtags(merged.slice(0, 8));
             }
             setSelectedIndex(0);
           }
@@ -91,7 +111,7 @@ export const MentionHashtagPopover: React.FC<MentionHashtagPopoverProps> = ({
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 60);
+    }, trigger === 'location' ? 220 : 60);
 
     return () => {
       cancelled = true;

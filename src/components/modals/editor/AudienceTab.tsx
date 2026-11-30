@@ -61,16 +61,63 @@ export const AudienceTab: React.FC<AudienceTabProps> = ({
   const [titleToken, setTitleToken] = useState('');
   const [titleCursorIndex, setTitleCursorIndex] = useState(0);
 
-  // Connected spots auto-suggestions
+  // Connected spots & dynamic hashtag auto-suggestions
   const [availableSpots, setAvailableSpots] = useState<Spot[]>([]);
   const [showSpotDropdown, setShowSpotDropdown] = useState(false);
+  const [suggestedTags, setSuggestedTags] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('spotpop_custom_hashtags') || '[]');
+      const custom = Array.isArray(saved) ? saved.filter((t): t is string => typeof t === 'string') : [];
+      const merged = [...custom, ...POPULAR_TAGS];
+      const seen = new Set<string>();
+      return merged.filter((t) => {
+        const k = t.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    } catch {
+      return POPULAR_TAGS;
+    }
+  });
 
   useEffect(() => {
     // Load existing spots for easy memory thread connection
     api.getExploreSpots({ limit: 12 }).then((res) => {
       setAvailableSpots(res.spots || []);
     }).catch(() => {});
+
+    // Load live hashtags from backend (includes all user-created hashtags across Pops)
+    api.getSuggestions('', 'hashtags', 18).then((res) => {
+      const serverTags = (res.hashtags || []).map((h) => (h.tag.startsWith('#') ? h.tag : `#${h.tag}`));
+      if (serverTags.length === 0) return;
+      setSuggestedTags((prev) => {
+        const merged = [...prev, ...serverTags];
+        const seen = new Set<string>();
+        return merged.filter((t) => {
+          const k = t.toLowerCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+      });
+    }).catch(() => {});
   }, []);
+
+  const persistCustomHashtag = (formattedTag: string) => {
+    setSuggestedTags((prev) => {
+      if (prev.some((t) => t.toLowerCase() === formattedTag.toLowerCase())) return prev;
+      return [formattedTag, ...prev];
+    });
+    try {
+      const saved = JSON.parse(localStorage.getItem('spotpop_custom_hashtags') || '[]');
+      const list = Array.isArray(saved) ? saved.filter((t): t is string => typeof t === 'string') : [];
+      if (!list.some((t) => t.toLowerCase() === formattedTag.toLowerCase())) {
+        const next = [formattedTag, ...list].slice(0, 30);
+        localStorage.setItem('spotpop_custom_hashtags', JSON.stringify(next));
+      }
+    } catch { }
+  };
 
   const handleTagToggle = (tag: string) => {
     const formatted = tag.startsWith('#') ? tag : `#${tag}`;
@@ -78,6 +125,7 @@ export const AudienceTab: React.FC<AudienceTabProps> = ({
       updateDraft({ tags: currentTags.filter((t) => t.toLowerCase() !== formatted.toLowerCase()) });
     } else {
       updateDraft({ tags: [...currentTags, formatted] });
+      persistCustomHashtag(formatted);
     }
   };
 
@@ -88,6 +136,7 @@ export const AudienceTab: React.FC<AudienceTabProps> = ({
     if (!currentTags.some((t) => t.toLowerCase() === formatted.toLowerCase())) {
       updateDraft({ tags: [...currentTags, formatted] });
     }
+    persistCustomHashtag(formatted);
     setTagInput('');
     setShowTagPopover(false);
   };
@@ -283,7 +332,7 @@ export const AudienceTab: React.FC<AudienceTabProps> = ({
           )}
           <input
             type="text"
-            maxLength={60}
+            maxLength={100}
             value={currentDraft.location || ''}
             onFocus={() => setShowLocationDropdown(true)}
             onChange={(e) => {
@@ -383,9 +432,9 @@ export const AudienceTab: React.FC<AudienceTabProps> = ({
           </div>
         )}
 
-        {/* Popular Tag Pills */}
+        {/* Popular & User-Added Tag Pills */}
         <div className="flex flex-wrap gap-1.5 pt-1">
-          {POPULAR_TAGS.map((tag) => {
+          {suggestedTags.map((tag) => {
             const isSelected = currentTags.some((t) => t.toLowerCase() === tag.toLowerCase());
             return (
               <button

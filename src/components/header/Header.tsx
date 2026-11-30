@@ -2,6 +2,7 @@ import React from 'react';
 import { User, CanvasStats } from '../../types';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
+import { AppIcon } from '../common/AppIcon';
 
 interface HeaderProps {
   stats?: CanvasStats | null;
@@ -60,9 +61,7 @@ export const Header: React.FC<HeaderProps> = ({
               title="Search spots, creators and tags"
               aria-label="Search"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
+              <AppIcon name="search" size={20} />
             </button>
 
             {/* Dedicated Friends Trigger */}
@@ -72,7 +71,7 @@ export const Header: React.FC<HeaderProps> = ({
               title="Friends & Connections"
               aria-label="Friends"
             >
-              <span className="text-base">👥</span>
+              <AppIcon name="friends" size={20} />
               {pendingRequestsCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#00F0FF] text-black text-[9px] font-black flex items-center justify-center animate-pulse shadow-sm">
                   {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
@@ -83,13 +82,11 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Activity Bell Trigger */}
             <button
               onClick={onOpenActivity}
-              className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all"
+              className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
               title="Live Canvas Activity"
               aria-label="Activity Feed"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-              </svg>
+              <AppIcon name="bell" size={20} />
               {/* Unread pink indicator badge */}
               {unreadActivityCount > 0 ? (
                 <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#FF2E93] ring-2 ring-[#090A0F] text-[9px] font-bold text-white flex items-center justify-center animate-pulse">
@@ -101,16 +98,14 @@ export const Header: React.FC<HeaderProps> = ({
             {/* User Account / Login */}
             <button
               onClick={onOpenAccount}
-              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all overflow-hidden"
+              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all overflow-hidden cursor-pointer"
               title={currentUser ? currentUser.displayName : 'Sign In'}
               aria-label="Account"
             >
               {currentUser?.avatarUrl ? (
                 <img src={currentUser.avatarUrl} alt={currentUser.displayName} className="w-full h-full object-cover" />
               ) : (
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                </svg>
+                <AppIcon name="user" size={20} />
               )}
             </button>
 
@@ -118,9 +113,10 @@ export const Header: React.FC<HeaderProps> = ({
             {currentUser?.role === 'admin' && (
               <button
                 onClick={onOpenAdmin}
-                className="min-h-11 px-3 py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center justify-center cursor-pointer"
+                className="min-h-11 px-3 py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center gap-1.5 justify-center cursor-pointer"
               >
-                Admin
+                <AppIcon name="shield" size={14} />
+                <span>Admin</span>
               </button>
             )}
           </div>

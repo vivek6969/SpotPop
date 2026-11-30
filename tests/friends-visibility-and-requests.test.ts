@@ -113,19 +113,33 @@ describe('Friends-Only Visibility & Real-Time Requests Engine', () => {
     assert.equal(found.isLocked, false, 'Owner must see unlocked state');
   });
 
-  test('User 2 follows User 1 -> User 2 immediately sees friends-only spot unlocked', () => {
+  test('User 2 follows User 1 -> creates pending request and spot stays locked until User 1 accepts', () => {
     // Before following: user2 does not see spot unlocked
     db.unfollowUser(user2Id, user1Username);
 
-    // Follow User 1
+    // Follow User 1 (even on public account, creates pending request)
     const followRes = db.followUser(user2Id, user1Username);
-    assert.equal(followRes.isFollowing, true);
+    assert.equal(followRes.isRequested, true, 'Follow must start as pending request');
+    assert.equal(followRes.isFollowing, false, 'Follower must not be auto-accepted');
 
-    // User 2 fetches spots
+    // While pending, User 2 still sees locked spot
+    const pendingSpots = db.getSpots(user2Id);
+    const foundPending = pendingSpots.find(s => s.id === friendsSpot.id);
+    assert.ok(foundPending, 'Friends-only spot exists for pending requester');
+    assert.equal(foundPending.isLocked, true, 'Pending requester must see locked state until accepted');
+
+    // User 1 accepts User 2's request
+    const pendingReqs = db.getFollowRequests(user1Username);
+    const targetReq = pendingReqs.find(r => r.username === user2Username || r.followerId === user2Id);
+    assert.ok(targetReq, 'Pending request must appear in User 1 requests list');
+    const acceptRes = db.acceptFollowRequest(targetReq.id, user1Username);
+    assert.ok(acceptRes?.success, 'User 1 accepts follow request');
+
+    // User 2 fetches spots after acceptance -> unlocked!
     const user2Spots = db.getSpots(user2Id);
     const found = user2Spots.find(s => s.id === friendsSpot.id);
-    assert.ok(found, 'Follower (User 2) must be able to see the friends-only spot');
-    assert.equal(found.isLocked, false, 'Follower must see unlocked content');
+    assert.ok(found, 'Accepted follower (User 2) must be able to see the friends-only spot');
+    assert.equal(found.isLocked, false, 'Accepted follower must see unlocked content');
   });
 
   test('User 3 (stranger, not following User 1) sees isLocked: true', () => {

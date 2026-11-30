@@ -193,6 +193,58 @@ describe('Spot Metadata (Title, Description, Location, Hashtags) & Search Protoc
     const geometricResults = searchFilter(sampleSpots, 'geometric neon');
     assert.equal(geometricResults.length, 1);
     assert.equal(geometricResults[0].id, 'sp_test_2');
+
+    // Pop from user screenshot with description "shit"
+    const userPop: Spot = {
+      id: 'sp_user_1',
+      ownerId: 'usr_vivek',
+      creatorName: 'vivek',
+      slug: 'vivek-0q0e',
+      tier: 'big_pop',
+      title: 'fuck',
+      description: 'shit',
+      location: 'Mumbai, India',
+      tags: ['#bitch'],
+      x: 129,
+      y: -178,
+      width: 170,
+      height: 210,
+      rotation: 0.1,
+      shape: 'polaroid',
+      background: '#FFFFFF',
+      content: {
+        headline: '',
+        text: '',
+        title: 'fuck',
+        description: 'shit',
+        location: 'Mumbai, India',
+        tags: ['#bitch'],
+        stickers: [],
+        frameStyle: 'tape',
+        textColor: '#FFFFFF',
+        fontFamily: 'Caveat',
+        fontSize: 22,
+        alignment: 'center',
+      },
+      createdAt: '2026-11-30T04:32:47.817Z',
+      status: 'published',
+      moderationStatus: 'approved',
+      viewsCount: 3,
+      sharesCount: 0,
+    };
+
+    const searchShit = searchFilter([...sampleSpots, userPop], 'shit');
+    assert.equal(searchShit.length, 1);
+    assert.equal(searchShit[0].id, 'sp_user_1');
+    assert.equal(searchShit[0].description, 'shit');
+
+    const searchFuck = searchFilter([...sampleSpots, userPop], 'fuck');
+    assert.equal(searchFuck.length, 1);
+    assert.equal(searchFuck[0].id, 'sp_user_1');
+
+    const searchBitch = searchFilter([...sampleSpots, userPop], '#bitch');
+    assert.equal(searchBitch.length, 1);
+    assert.equal(searchBitch[0].id, 'sp_user_1');
   });
 
   test('Everything is optional: spots without metadata function properly and match by headline', () => {

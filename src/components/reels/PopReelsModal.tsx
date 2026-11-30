@@ -4,6 +4,8 @@ import { Spot, Comment, User } from '../../types';
 import { SpotCard } from '../canvas/SpotCard';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { api } from '../../services/api';
+import { AppIcon } from '../common/AppIcon';
+import { FriendsOnlyLockedCard } from './FriendsOnlyLockedCard';
 
 interface PopReelsModalProps {
   isOpen: boolean;
@@ -261,16 +263,7 @@ const ReelsAudioPlayer: React.FC<ReelsAudioPlayerProps> = React.memo(
             title={isPlaying ? 'Pause Audio' : 'Play Audio'}
             aria-label={isPlaying ? 'Pause Audio' : 'Play Audio'}
           >
-            {isPlaying ? (
-              <svg className="w-3.5 h-3.5 fill-black" viewBox="0 0 24 24">
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
-              </svg>
-            ) : (
-              <svg className="w-3.5 h-3.5 fill-black translate-x-0.5" viewBox="0 0 24 24">
-                <polygon points="6 4 20 12 6 20 6 4" />
-              </svg>
-            )}
+            <AppIcon name={isPlaying ? 'pause' : 'play'} size="xs" fill="currentColor" className="text-black" />
           </button>
 
           {/* Audio Track Title & Waveform Indicator */}
@@ -357,6 +350,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
       return new Set();
     }
   });
+  const [requestedCreators, setRequestedCreators] = useState<Set<string>>(new Set());
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [viewCounts, setViewCounts] = useState<Record<string, number>>({});
   const [reactionCounts, setReactionCounts] = useState<Record<string, Record<string, number>>>({});
@@ -365,6 +359,9 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [unlockedSpotIds, setUnlockedSpotIds] = useState<Set<string>>(new Set());
+  const [previewSpotIds, setPreviewSpotIds] = useState<Set<string>>(new Set());
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const phoneStageRef = useRef<HTMLDivElement>(null);
 
   // Comments Drawer State
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
@@ -455,6 +452,37 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
     }
     showToast('Shuffled Stories discovery feed! 🔀');
   }, [spots, createShuffledPool, showToast]);
+
+  // Fullscreen and Blurred Preview Toggles
+  const handleToggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      phoneStageRef.current?.requestFullscreen?.().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+      setIsFullscreen(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const handleTogglePreview = useCallback((spotId: string) => {
+    setPreviewSpotIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(spotId)) {
+        next.delete(spotId);
+      } else {
+        next.add(spotId);
+      }
+      return next;
+    });
+  }, []);
 
   // Sync background updates (likes, views, comments) in-place without altering feed ordering
   useEffect(() => {
@@ -720,55 +748,53 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
     if (!creatorName) return;
     const isCurrentlyFollowing = followedCreators.has(creatorName);
 
-    // Optimistic toggle
-    setFollowedCreators(prev => {
-      const next = new Set(prev);
-      if (isCurrentlyFollowing) {
-        next.delete(creatorName);
-        showToast(`Unfollowed @${creatorName}`);
-      } else {
-        next.add(creatorName);
-        showToast(`Following @${creatorName}! ✨`);
-      }
-      return next;
-    });
-
     try {
-      const res = await api.followUser(creatorName);
-      if (res.isFollowing) {
-        setFollowedCreators(prev => new Set(prev).add(creatorName));
-        // Unlock any locked spots by this creator
-        setUnlockedSpotIds(prev => {
-          const next = new Set(prev);
-          displaySpots.forEach(s => {
-            if (s.creatorName.toLowerCase() === creatorName.toLowerCase()) {
-              next.add(s.id);
-            }
-          });
-          return next;
-        });
-        confetti({
-          particleCount: 40,
-          spread: 60,
-          origin: { y: 0.6, x: 0.5 },
-          colors: ['#FF2E93', '#7928CA', '#00F0FF'],
-        });
-      } else {
+      if (isCurrentlyFollowing) {
+        await api.unfollowUser(creatorName, authToken || undefined);
         setFollowedCreators(prev => {
           const next = new Set(prev);
           next.delete(creatorName);
           return next;
         });
+        setRequestedCreators(prev => {
+          const next = new Set(prev);
+          next.delete(creatorName);
+          return next;
+        });
+        showToast(`Unfollowed @${creatorName}`);
+      } else {
+        const res = await api.followUser(creatorName, authToken || undefined);
+        if (res.isFollowing || res.followStatus === 'accepted') {
+          setFollowedCreators(prev => new Set(prev).add(creatorName));
+          setRequestedCreators(prev => {
+            const next = new Set(prev);
+            next.delete(creatorName);
+            return next;
+          });
+          // Unlock any locked spots by this creator
+          setUnlockedSpotIds(prev => {
+            const next = new Set(prev);
+            displaySpots.forEach(s => {
+              if (s.creatorName.toLowerCase() === creatorName.toLowerCase()) {
+                next.add(s.id);
+              }
+            });
+            return next;
+          });
+          confetti({
+            particleCount: 40,
+            spread: 60,
+            origin: { y: 0.6, x: 0.5 },
+            colors: ['#FF2E93', '#7928CA', '#00F0FF'],
+          });
+          showToast(`Now following @${creatorName}! ✨`);
+        } else if (res.isRequested || res.followStatus === 'pending') {
+          setRequestedCreators(prev => new Set(prev).add(creatorName));
+          showToast(`Follow request sent to @${creatorName} ⏳`);
+        }
       }
     } catch (err: any) {
       console.warn('Follow request error:', err);
-      // Revert optimistic update
-      setFollowedCreators(prev => {
-        const next = new Set(prev);
-        if (isCurrentlyFollowing) next.add(creatorName);
-        else next.delete(creatorName);
-        return next;
-      });
       showToast(err.message || 'Follow request failed');
     }
   };
@@ -891,11 +917,64 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
       )}
 
       {/* MAIN PHONE CONTAINER: Native App-Like 9:16 Aspect Stage */}
-      <div className="w-full sm:max-w-[430px] h-full sm:h-[94vh] sm:max-h-[850px] sm:rounded-[36px] bg-black border-0 sm:border sm:border-white/15 relative overflow-hidden flex flex-col justify-between shadow-[0_0_80px_rgba(0,0,0,0.9)] z-20">
-        {/* Top Header Bar: SpotPop Brand & Discovery Shuffle */}
-        <div className="absolute top-0 inset-x-0 z-40 px-4 py-3 sm:py-3.5 pt-safe flex items-center justify-between bg-gradient-to-b from-black/85 via-black/40 to-transparent pointer-events-auto">
-          <div className="flex items-center px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 shadow-md">
-            <SpotPopLogo variant="full" size={24} textSize="text-base" />
+      <div
+        ref={phoneStageRef}
+        className={`w-full ${
+          isFullscreen
+            ? 'h-screen max-w-none rounded-none'
+            : 'sm:max-w-[430px] h-full sm:h-[94vh] sm:max-h-[850px] sm:rounded-[36px]'
+        } bg-[#0A0817] border-0 sm:border sm:border-pink-500/30 relative overflow-hidden flex flex-col justify-between shadow-[0_0_80px_rgba(255,46,147,0.2),0_0_120px_rgba(0,0,0,0.95)] z-20`}
+      >
+        {/* Ambient Neon Purple Corner Waves */}
+        <div className="absolute bottom-0 right-0 w-64 h-48 pointer-events-none opacity-80 z-10 overflow-hidden">
+          <svg viewBox="0 0 240 180" className="w-full h-full text-purple-700/40" fill="none">
+            <path
+              d="M30 180 C 70 110, 140 140, 240 60 L240 180 Z"
+              fill="currentColor"
+            />
+            <path
+              d="M80 180 C 120 135, 170 150, 240 90"
+              stroke="#FF2E93"
+              strokeWidth="2.5"
+              strokeOpacity="0.8"
+              fill="none"
+            />
+            <path
+              d="M130 180 C 160 150, 190 160, 240 120"
+              stroke="#A855F7"
+              strokeWidth="1.5"
+              strokeOpacity="0.6"
+              fill="none"
+            />
+          </svg>
+        </div>
+
+        {/* Top Story Progress Bars (Dashes) */}
+        <div className="absolute top-2 inset-x-5 z-50 flex items-center gap-1.5 pointer-events-none">
+          {displaySpots.slice(0, Math.min(displaySpots.length, 6)).map((_, i) => (
+            <div
+              key={i}
+              className={`h-1 flex-1 rounded-full transition-all duration-300 ${
+                i === activeIndex
+                  ? 'bg-[#FF2E93] shadow-[0_0_8px_#FF2E93]'
+                  : i < activeIndex
+                  ? 'bg-white/40'
+                  : 'bg-white/20'
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Top Header Bar: SpotPop Brand & Discovery / Controls */}
+        <div className="absolute top-4 inset-x-0 z-40 px-4 py-2 pt-safe flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent pointer-events-auto">
+          {/* SpotPop Brand Pill */}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 shadow-md">
+            <div className="w-5 h-5 rounded-md bg-[#FF2E93] text-white font-black text-[10px] flex items-center justify-center shadow-sm">
+              SP
+            </div>
+            <span className="text-sm font-extrabold text-white tracking-tight font-outfit">
+              SpotPop
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -918,9 +997,19 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                 title={isAudioMuted ? 'Unmute' : 'Mute'}
                 aria-label="Toggle Audio"
               >
-                {isAudioMuted ? <span className="text-xs">🔇</span> : <span className="text-xs animate-pulse">🔊</span>}
+                <AppIcon name={isAudioMuted ? 'volume-x' : 'volume-2'} size="sm" />
               </button>
             )}
+
+            {/* Fullscreen Expand/Minimize Toggle */}
+            <button
+              onClick={handleToggleFullscreen}
+              className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-white/20 active:scale-90 transition-all cursor-pointer shadow-md"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              aria-label="Toggle Fullscreen"
+            >
+              <AppIcon name={isFullscreen ? 'minimize' : 'fullscreen'} size="sm" />
+            </button>
 
             {/* Close Stories Button */}
             <button
@@ -929,7 +1018,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
               title="Close Stories"
               aria-label="Close"
             >
-              <span className="text-base font-bold leading-none">✕</span>
+              <AppIcon name="close" size="sm" />
             </button>
           </div>
         </div>
@@ -959,6 +1048,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
               !unlockedSpotIds.has(spot.id) &&
               !followedCreators.has(spot.creatorName)
             );
+            const isPreviewing = previewSpotIds.has(spot.id);
 
             return (
               <div
@@ -968,55 +1058,63 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
               >
                 {/* 
                   STAGE CONTAINER:
-                  Framed cleanly with `pr-16 pl-3` so the Pop card never touches the action rail!
-                  Virtualized: Only active and adjacent slides render full SpotCard
+                  If Spot is Locked & Not Previewing: Render Centerpiece FriendsOnlyLockedCard!
+                  If Spot is Unlocked or Previewing: Render SpotCard!
                 */}
-                <div className="absolute inset-0 flex items-center justify-center pr-16 pl-4 pointer-events-none z-10">
-                  <div
-                    onClick={(e) => handleCardDoubleTap(e, spot)}
-                    className="pointer-events-auto transform scale-[1.38] xs:scale-[1.48] sm:scale-[1.58] drop-shadow-[0_20px_50px_rgba(0,0,0,0.85)] cursor-pointer will-change-transform"
-                    style={{ transformOrigin: 'center center' }}
-                  >
-                    {isNear ? (
-                      <SpotCard
-                        tier={spot.tier}
-                        shape={spot.shape}
-                        background={spot.background}
-                        borderColor={spot.borderColor}
-                        content={spot.content}
-                        creatorName={spot.creatorName}
-                        interactive={false}
-                        hideAudioBar={true}
-                      />
-                    ) : (
-                      <div
-                        className="w-[170px] h-[210px] rounded-2xl bg-white/5 opacity-40 flex items-center justify-center"
-                        style={{ background: spot.background }}
-                      />
-                    )}
+                {isSpotLocked && !isPreviewing ? (
+                  <div className="absolute inset-0 flex items-center justify-center pr-14 pl-2 pointer-events-none z-10">
+                    <FriendsOnlyLockedCard
+                      creatorName={spot.creatorName}
+                      isRequested={requestedCreators.has(spot.creatorName)}
+                      isPreviewing={false}
+                      onRequestFollow={() => handleToggleFollow(spot.creatorName)}
+                      onTogglePreview={() => handleTogglePreview(spot.id)}
+                      className="pointer-events-auto"
+                    />
+                  </div>
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center pr-16 pl-4 pointer-events-none z-10">
+                    <div
+                      onClick={(e) => handleCardDoubleTap(e, spot)}
+                      className={`pointer-events-auto transform scale-[1.38] xs:scale-[1.48] sm:scale-[1.58] drop-shadow-[0_20px_50px_rgba(0,0,0,0.85)] cursor-pointer will-change-transform ${
+                        isSpotLocked && isPreviewing ? 'filter blur-md opacity-85' : ''
+                      }`}
+                      style={{ transformOrigin: 'center center' }}
+                    >
+                      {isNear ? (
+                        <SpotCard
+                          tier={spot.tier}
+                          shape={spot.shape}
+                          background={spot.background}
+                          borderColor={spot.borderColor}
+                          content={spot.content}
+                          creatorName={spot.creatorName}
+                          interactive={false}
+                          hideAudioBar={true}
+                        />
+                      ) : (
+                        <div
+                          className="w-[170px] h-[210px] rounded-2xl bg-white/5 opacity-40 flex items-center justify-center"
+                          style={{ background: spot.background }}
+                        />
+                      )}
+                    </div>
 
-                    {/* Friends Only Locked Reel Card Overlay */}
-                    {isSpotLocked && (
-                      <div className="absolute inset-0 rounded-[inherit] bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-4 text-center z-40 border border-white/20 shadow-2xl">
-                        <span className="text-3xl mb-1.5 animate-bounce">🔒</span>
-                        <h4 className="text-sm font-bold text-white font-outfit">Friends Only Pop</h4>
-                        <p className="text-[10px] text-white/70 max-w-[180px] mt-1 leading-snug">
-                          Only followers of @{spot.creatorName} can view and listen to this Pop
-                        </p>
+                    {/* Preview (Blurred) Overlay Toggle Button */}
+                    {isSpotLocked && isPreviewing && (
+                      <div className="absolute top-18 inset-x-0 z-30 flex justify-center pointer-events-auto">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleFollow(spot.creatorName);
-                          }}
-                          className="mt-3 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF4EAA] hover:to-purple-500 text-white text-xs font-bold shadow-lg shadow-pink-500/30 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+                          onClick={() => handleTogglePreview(spot.id)}
+                          className="px-4 py-1.5 rounded-full bg-black/85 backdrop-blur-md border border-pink-500/60 text-white text-xs font-bold shadow-xl flex items-center gap-1.5 hover:bg-black transition-all cursor-pointer"
                         >
-                          <span>+ Follow to Unlock</span>
+                          <AppIcon name="eye-off" size={14} />
+                          <span>Hide Blurred Preview</span>
                         </button>
                       </div>
                     )}
                   </div>
-                </div>
+                )}
 
                 {/* Right Side: Instagram Vertical Floating Action Rail */}
                 <div className="absolute right-2.5 sm:right-3 bottom-20 z-30 flex flex-col items-center gap-3.5 select-none pointer-events-auto">
@@ -1036,16 +1134,14 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                           : 'bg-black/60 border-white/20 text-white group-hover:bg-white/20'
                       }`}
                     >
-                      <svg className="w-5 h-5 fill-current transition-colors" viewBox="0 0 24 24">
-                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                      </svg>
+                      <AppIcon name="heart" size="md" fill={isLiked ? "currentColor" : "none"} className="transition-colors" />
                     </div>
                     <span className="text-[10px] font-bold text-white font-mono drop-shadow">
                       {likeCount}
                     </span>
                   </button>
 
-                  {/* Comments / Replies Button */}
+                  {/* Comments / Replies / Chat Button */}
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1066,12 +1162,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                           : 'bg-black/60 border-white/20 text-white group-hover:bg-white/20'
                       }`}
                     >
-                      <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                      </svg>
+                      <AppIcon name="message-circle" size="md" />
                     </div>
                     <span className="text-[10px] font-bold text-white drop-shadow">
-                      {commentsDisabled ? 'Off' : (spot.commentsCount || 'Chat')}
+                      {commentsDisabled ? 'Off' : 'Chat'}
                     </span>
                   </button>
 
@@ -1086,10 +1180,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                     aria-label="React"
                   >
                     <div className="w-11 h-11 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center group-hover:bg-white/20 transition-all shadow-md">
-                      <span className="text-base">🔥</span>
+                      <AppIcon name="flame" size="md" className="text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]" />
                     </div>
                     <span className="text-[10px] font-bold text-white drop-shadow">
-                      {totalReactions > 0 ? totalReactions : 'React'}
+                      React
                     </span>
                   </button>
 
@@ -1104,10 +1198,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                     aria-label="Share"
                   >
                     <div className="w-11 h-11 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center group-hover:bg-white/20 transition-all shadow-md">
-                      <svg className="w-5 h-5 fill-none stroke-current stroke-2" viewBox="0 0 24 24">
-                        <line x1="22" y1="2" x2="11" y2="13" />
-                        <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                      </svg>
+                      <AppIcon name="send" size="md" />
                     </div>
                     <span className="text-[10px] font-bold text-white drop-shadow">Share</span>
                   </button>
@@ -1123,13 +1214,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                     title="Teleport to coordinate on Wall"
                     aria-label="Fly to Spot"
                   >
-                    <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-[#FF2E93] to-purple-600 text-white flex items-center justify-center shadow-lg shadow-pink-500/40 group-hover:scale-105 transition-all">
-                      <svg className="w-5 h-5 fill-none stroke-white stroke-2" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10" />
-                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="white" />
-                      </svg>
+                    <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-[#FF2E93] to-purple-600 text-white flex items-center justify-center shadow-[0_0_18px_rgba(255,46,147,0.5)] group-hover:scale-105 transition-all">
+                      <AppIcon name="explore" size="md" className="text-white" />
                     </div>
-                    <span className="text-[9px] font-black text-pink-300 drop-shadow uppercase tracking-wider">Wall</span>
+                    <span className="text-[10px] font-extrabold text-[#FF2E93] drop-shadow tracking-wide">Wall</span>
                   </button>
                 </div>
 
@@ -1153,9 +1241,9 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                 )}
 
                 {/* Bottom Info Bar: Creator, Caption, Description, Tags, Scrubber Controller */}
-                <div className="absolute left-3.5 right-18 bottom-4 z-30 flex flex-col items-start gap-1 select-none pointer-events-auto text-left">
+                <div className="absolute left-3.5 right-18 bottom-4 z-30 flex flex-col items-start gap-1.5 select-none pointer-events-auto text-left">
                   {/* Creator Pill with Interactive Follow & View Count */}
-                  <div className="flex items-center gap-2 mb-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1166,10 +1254,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                       }}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 hover:bg-black/85 backdrop-blur-md border border-white/20 cursor-pointer transition-colors shadow-md"
                     >
-                      <span className="w-4.5 h-4.5 rounded-full bg-gradient-to-tr from-[#FF2E93] to-purple-500 text-white flex items-center justify-center text-[9px] font-black">
-                        {spot.creatorName?.[0]?.toUpperCase() || 'P'}
+                      <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#FF2E93] via-purple-600 to-indigo-600 text-white flex items-center justify-center text-[10px] font-black shadow-sm">
+                        {spot.creatorName?.[0]?.toUpperCase() || 'V'}
                       </span>
-                      <span className="text-[11px] font-bold text-white tracking-wide">
+                      <span className="text-[12px] font-bold text-white tracking-wide">
                         @{spot.creatorName || 'creator'}
                       </span>
                     </div>
@@ -1180,10 +1268,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                           e.stopPropagation();
                           handleToggleFollow(spot.creatorName);
                         }}
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full transition-all cursor-pointer backdrop-blur-md border ${
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded-full transition-all cursor-pointer backdrop-blur-md border shadow-sm ${
                           isFollowing
                             ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
-                            : 'bg-pink-500/30 border-pink-500/60 text-pink-300 hover:bg-pink-500/40'
+                            : 'bg-pink-500/20 border-pink-500/60 text-pink-300 hover:bg-pink-500/30 shadow-pink-500/20'
                         }`}
                       >
                         {isFollowing ? '✓ Following' : '+ Follow'}
@@ -1191,11 +1279,25 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                     )}
 
                     {/* Real View Count Tag */}
-                    <span className="text-[10px] font-mono text-white/70 px-2 py-0.5 rounded-full bg-black/40 border border-white/10 flex items-center gap-1">
-                      <span>👁️</span>
+                    <span className="text-[10px] font-mono text-white/80 px-2.5 py-1 rounded-full bg-black/50 border border-white/15 flex items-center gap-1.5 shadow-sm">
+                      <AppIcon name="eye" size={13} />
                       <span>{viewCount}</span>
                     </span>
                   </div>
+
+                  {/* Tags & Community Hashtags (e.g., #bitch) */}
+                  {spot.content?.tags && spot.content.tags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      {spot.content.tags.map((tag, tIdx) => (
+                        <span
+                          key={tIdx}
+                          className="text-[11px] font-bold text-cyan-400 px-2.5 py-0.5 rounded-full bg-cyan-950/40 border border-cyan-500/40 shadow-sm"
+                        >
+                          {tag.startsWith('#') ? tag : `#${tag}`}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
                   {/* Headline */}
                   {spot.content?.headline && (
@@ -1265,8 +1367,9 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
               <button
                 onClick={() => setIsCommentsOpen(false)}
                 className="w-7 h-7 rounded-full bg-white/10 text-white/80 hover:bg-white/20 flex items-center justify-center text-xs font-bold cursor-pointer"
+                aria-label="Close comments"
               >
-                ✕
+                <AppIcon name="close" size="xs" />
               </button>
             </div>
 
@@ -1274,7 +1377,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
             <div className="flex-1 overflow-y-auto p-4 space-y-3.5 no-scrollbar">
               {commentsList.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
-                  <span className="text-3xl mb-2">💬</span>
+                  <AppIcon name="message-circle" size="xl" className="text-slate-600 mb-2" />
                   <p className="text-xs font-semibold text-slate-300">No comments yet</p>
                   <p className="text-[11px] text-slate-500">Be the first to share your thoughts, tag @friends, or #tags!</p>
                 </div>

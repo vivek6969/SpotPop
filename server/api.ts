@@ -662,14 +662,135 @@ apiRouter.post('/spots/:id/react', (req: Request, res: Response) => {
 
 // =================== SEARCH & DISCOVERY ===================
 
+// Global Location Auto-Suggest Cache (30 min TTL, max 500 entries)
+const GLOBAL_LOCATION_CACHE = new Map<string, { items: Array<{ name: string; spotCount: number }>; expiresAt: number }>();
+
+function formatUniqueLocationParts(parts: Array<string | undefined>): string {
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of parts) {
+    const val = (raw || '').trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      clean.push(val);
+    }
+  }
+  return clean.join(', ');
+}
+
+async function fetchGlobalLocations(query: string, limit: number): Promise<Array<{ name: string; spotCount: number }>> {
+  const cleanQ = query.trim();
+  if (cleanQ.length < 2) return [];
+
+  const cacheKey = `${cleanQ.toLowerCase()}::${limit}`;
+  const cached = GLOBAL_LOCATION_CACHE.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.items;
+  }
+
+  let items: Array<{ name: string; spotCount: number }> = [];
+
+  // 1. Primary: OpenStreetMap Photon (Komoot) — free, no API key, worldwide places & cities
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2500);
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanQ)}&limit=${limit}&lang=en`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'SpotPop/1.0 (https://spotpop.app)' },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (res.ok) {
+      const json: any = await res.json();
+      const features = Array.isArray(json?.features) ? json.features : [];
+      const seenNames = new Set<string>();
+      for (const f of features) {
+        const p = f?.properties || {};
+        const label = formatUniqueLocationParts([
+          p.name || p.city || p.town || p.village,
+          p.city && p.city !== p.name ? p.city : undefined,
+          p.state,
+          p.country,
+        ]);
+        if (label && !seenNames.has(label.toLowerCase())) {
+          seenNames.add(label.toLowerCase());
+          items.push({ name: label, spotCount: 0 });
+        }
+      }
+    }
+  } catch {
+    // Fall through to secondary provider
+  }
+
+  // 2. Fallback: Open-Meteo Geocoding API — free, no API key, global CDN
+  if (items.length === 0) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 2500);
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanQ)}&count=${limit}&language=en&format=json`;
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'SpotPop/1.0' },
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      if (res.ok) {
+        const json: any = await res.json();
+        const results = Array.isArray(json?.results) ? json.results : [];
+        const seenNames = new Set<string>();
+        for (const r of results) {
+          const label = formatUniqueLocationParts([r.name, r.admin1, r.country]);
+          if (label && !seenNames.has(label.toLowerCase())) {
+            seenNames.add(label.toLowerCase());
+            items.push({ name: label, spotCount: 0 });
+          }
+        }
+      }
+    } catch {
+      // Both providers unavailable — return empty so local/default fallback is used
+    }
+  }
+
+  if (items.length > 0) {
+    if (GLOBAL_LOCATION_CACHE.size >= 500) {
+      const firstKey = GLOBAL_LOCATION_CACHE.keys().next().value;
+      if (firstKey) GLOBAL_LOCATION_CACHE.delete(firstKey);
+    }
+    GLOBAL_LOCATION_CACHE.set(cacheKey, {
+      items: items.slice(0, limit),
+      expiresAt: Date.now() + 30 * 60 * 1000,
+    });
+  }
+
+  return items.slice(0, limit);
+}
+
 // Universal auto-suggestions for @mentions, #hashtags, locations, and spots
-apiRouter.get('/suggestions', (req: Request, res: Response) => {
+apiRouter.get('/suggestions', async (req: Request, res: Response) => {
   try {
     const rawQ = ((req.query.q as string) || '').trim();
     const type = ((req.query.type as string) || 'all').toLowerCase();
     const limit = Math.min(25, Math.max(1, parseInt((req.query.limit as string) || '8', 10)));
 
     const result = db.getSuggestions(rawQ, type, limit);
+
+    if ((type === 'locations' || type === 'all') && rawQ.length >= 2) {
+      const globalLocs = await fetchGlobalLocations(rawQ, limit);
+      if (globalLocs.length > 0) {
+        const localLocs = result.locations || [];
+        const seen = new Set(localLocs.map((l) => l.name.toLowerCase()));
+        const merged = [...localLocs];
+        for (const g of globalLocs) {
+          if (!seen.has(g.name.toLowerCase())) {
+            seen.add(g.name.toLowerCase());
+            merged.push(g);
+          }
+        }
+        result.locations = merged.slice(0, limit);
+      }
+    }
+
     res.json(result);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -682,19 +803,22 @@ apiRouter.get('/search', (req: Request, res: Response) => {
     const filter = (req.query.filter as string) || 'all';
     const limit = Math.min(100, parseInt((req.query.limit as string) || '30', 10));
 
-    const allSpots = db.getSpots().filter(s => s.status === 'published' && s.moderationStatus === 'approved');
+    const authUser = getAuthenticatedUser(req);
+    const viewer = authUser?.id || authUser?.username || (req.headers['x-viewer-id'] as string) || undefined;
+    const allSpots = db.getSpots(viewer).filter(s => s.status === 'published' && s.moderationStatus === 'approved');
     const allUsers = db.getUsers();
 
     let matchingSpots = allSpots;
 
     if (q) {
-      const cleanQ = q.startsWith('#') ? q.slice(1) : q;
+      const tokens = q.split(/\s+/).filter(Boolean);
       matchingSpots = matchingSpots.filter(s => {
         const title = (s.title || s.content?.title || '').toLowerCase();
         const description = (s.description || s.content?.description || '').toLowerCase();
         const location = (s.location || s.content?.location || '').toLowerCase();
         const headline = (s.content?.headline || '').toLowerCase();
         const text = (s.content?.text || '').toLowerCase();
+        const author = (s.content?.author || '').toLowerCase();
         const creator = (s.creatorName || '').toLowerCase();
         const id = s.id.toLowerCase();
         const slug = (s.slug || '').toLowerCase();
@@ -702,25 +826,18 @@ apiRouter.get('/search', (req: Request, res: Response) => {
           ...(s.tags || []),
           ...(s.content?.tags || []),
         ].map(t => t.toLowerCase()).join(' ');
+        const taggedUsers = [
+          ...(s.taggedUsers || []),
+          ...(s.content?.taggedUsers || []),
+        ].map(u => `@${u.replace(/^@/, '').toLowerCase()}`).join(' ');
         const badge = (s.content?.badge || '').toLowerCase();
 
-        return (
-          id.includes(q) ||
-          creator.includes(q) ||
-          slug.includes(q) ||
-          title.includes(q) ||
-          (cleanQ && title.includes(cleanQ)) ||
-          description.includes(q) ||
-          (cleanQ && description.includes(cleanQ)) ||
-          location.includes(q) ||
-          (cleanQ && location.includes(cleanQ)) ||
-          headline.includes(q) ||
-          (cleanQ && headline.includes(cleanQ)) ||
-          text.includes(q) ||
-          tags.includes(q) ||
-          (cleanQ && tags.includes(cleanQ)) ||
-          badge.includes(q)
-        );
+        const corpus = `${id} ${slug} ${creator} ${author} ${title} ${description} ${location} ${headline} ${text} ${tags} ${taggedUsers} ${badge}`;
+
+        return tokens.every(tok => {
+          const cleanTok = tok.replace(/^[@#]/, '');
+          return corpus.includes(tok) || (cleanTok.length > 0 && corpus.includes(cleanTok));
+        });
       });
     }
 

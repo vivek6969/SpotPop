@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { HorizontalScroll } from '../common/HorizontalScroll';
+import { AppIcon } from '../common/AppIcon';
 
 interface PolicyModalProps {
   isOpen: boolean;
@@ -29,9 +30,10 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Close"
           >
-            ✕
+            <AppIcon name="close" size="sm" />
           </button>
         </div>
 

@@ -4,6 +4,7 @@ import { api } from '../../services/api';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { validateInstagramUsername } from '../../utils/instagramUsername';
 import { ConfirmModal } from '../common/ConfirmModal';
+import { AppIcon } from '../common/AppIcon';
 
 interface UserAccountModalProps {
   isOpen: boolean;
@@ -248,8 +249,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
             onClick={onClose}
             className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-base"
             title="Close (Esc)"
+            aria-label="Close"
           >
-            ✕
+            <AppIcon name="close" size="sm" />
           </button>
         </div>
 
@@ -258,7 +260,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
           {/* Guest Action Prompt Banner if directed from an action */}
           {!currentUser && noticeMessage && (
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#FF2E93]/20 to-purple-600/20 border border-[#FF2E93]/40 text-pink-100 text-xs flex items-center gap-3 shadow-lg">
-              <span className="text-xl shrink-0">🔒</span>
+              <AppIcon name="lock" size="md" className="text-pink-400 shrink-0" />
               <div className="font-medium leading-relaxed">{noticeMessage}</div>
             </div>
           )}
@@ -266,15 +268,16 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
           {error && (
             <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between gap-2 shadow-sm">
               <div className="flex items-center gap-2">
-                <span>⚠️</span>
+                <AppIcon name="alert" size="xs" />
                 <span>{error}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setError(null)}
-                className="text-rose-300 hover:text-white text-xs"
+                className="text-rose-300 hover:text-white text-xs cursor-pointer"
+                aria-label="Dismiss error"
               >
-                ✕
+                <AppIcon name="close" size="xs" />
               </button>
             </div>
           )}
@@ -365,7 +368,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
               {/* Instagram Private Account Setting */}
               <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/10">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-base">🔒</span>
+                  <AppIcon name="lock" size="sm" className="text-slate-300" />
                   <div>
                     <div className="text-xs font-bold text-white">Private Account</div>
                     <div className="text-[10px] text-slate-400">
@@ -405,7 +408,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       }}
                       className="text-xs font-bold text-[#FF2E93] hover:text-[#FF5EAA] transition-colors flex items-center gap-1 cursor-pointer"
                     >
-                      <span>+ Create Another Pop</span>
+                      <AppIcon name="plus" size="xs" />
+                      <span>Create Another Pop</span>
                     </button>
                   )}
                 </div>
@@ -497,8 +501,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                               }}
                               className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2E93]/20 to-purple-600/20 hover:from-[#FF2E93]/40 hover:to-purple-600/40 text-pink-200 border border-[#FF2E93]/30 text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer active:scale-95"
                               title="Edit headline, stickers, photo, background, and audio"
+                              aria-label="Edit Pop"
                             >
-                              <span>✏️</span>
+                              <AppIcon name="edit" size="xs" />
                               <span className="hidden sm:inline">Edit</span>
                             </button>
                           )}
@@ -508,10 +513,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setSpotToDelete(spot)}
-                              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 hover:text-rose-200 border border-rose-500/20 transition-colors cursor-pointer text-xs"
+                              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 hover:text-rose-200 border border-rose-500/20 transition-colors cursor-pointer text-xs flex items-center justify-center"
                               title="Delete Pop"
+                              aria-label="Delete Pop"
                             >
-                              🗑️
+                              <AppIcon name="trash" size="xs" />
                             </button>
                           )}
                         </div>
@@ -628,10 +634,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowPassword(p => !p)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer flex items-center justify-center"
                         title={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
-                        {showPassword ? '👁️' : '🙈'}
+                        <AppIcon name={showPassword ? 'eye-off' : 'eye'} size="xs" />
                       </button>
                     </div>
                   </div>
@@ -743,17 +750,17 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                     <div className="mt-1 text-[11px] min-h-[16px]">
                       {regUsernameCheck.checking ? (
                         <span className="text-slate-400 flex items-center gap-1">
-                          <span>⏳</span>
+                          <span className="w-2.5 h-2.5 rounded-full border border-slate-400 border-t-transparent animate-spin inline-block" />
                           <span>Checking availability...</span>
                         </span>
                       ) : regUsernameCheck.available === true ? (
                         <span className="text-emerald-400 font-medium flex items-center gap-1">
-                          <span>✓</span>
+                          <AppIcon name="check" size="xs" />
                           <span>@{username} is available</span>
                         </span>
                       ) : regUsernameCheck.error ? (
                         <span className="text-rose-400 font-medium flex items-center gap-1">
-                          <span>✕</span>
+                          <AppIcon name="close" size="xs" />
                           <span>{regUsernameCheck.error}</span>
                         </span>
                       ) : (
@@ -793,9 +800,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowPassword(p => !p)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer flex items-center justify-center"
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
-                        {showPassword ? '👁️' : '🙈'}
+                        <AppIcon name={showPassword ? 'eye-off' : 'eye'} size="xs" />
                       </button>
                     </div>
                   </div>
@@ -857,7 +866,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
         confirmText="Log Out"
         cancelText="Cancel"
         danger={false}
-        icon="🚪"
+        icon={<AppIcon name="log-out" size="md" className="text-white" />}
         onConfirm={() => {
           setShowLogoutConfirm(false);
           onLogout();
@@ -875,7 +884,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
         cancelText="Cancel"
         danger={true}
         warningBadge="⚠️ PERMANENT DANGER: All your published Spots on the canvas, likes, comments, and profile data will be permanently wiped immediately. This cannot be undone."
-        icon="💥"
+        icon={<AppIcon name="trash" size="md" className="text-rose-400" />}
         isLoading={isDeletingAccount}
         onConfirm={handleDeleteAccount}
         onCancel={() => setShowDeleteAccountConfirm(false)}
@@ -892,7 +901,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <h4 className="text-sm font-bold text-white capitalize font-outfit flex items-center gap-2">
-                <span>{networkModalType === 'followers' ? '👥 Followers' : '✨ Following'}</span>
+                <AppIcon name={networkModalType === 'followers' ? 'users' : 'sparkles'} size="sm" className="text-pink-400" />
+                <span>{networkModalType === 'followers' ? 'Followers' : 'Following'}</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
                   {networkUsers.length}
                 </span>
@@ -900,8 +910,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
               <button
                 onClick={() => setNetworkModalType(null)}
                 className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center text-xs cursor-pointer"
+                aria-label="Close"
               >
-                ✕
+                <AppIcon name="close" size="xs" />
               </button>
             </div>
 

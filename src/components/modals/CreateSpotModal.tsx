@@ -6,6 +6,7 @@ import { checkImageSafety } from '../../services/nsfwSafety';
 import { prepareImageForUpload } from '../../services/imageOptimizer';
 import { SpotCard } from '../canvas/SpotCard';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
+import { AppIcon, AppIconName } from '../common/AppIcon';
 import { PhotoCropTab } from './editor/PhotoCropTab';
 import { AdjustTab } from './editor/AdjustTab';
 import { RetouchTab } from './editor/RetouchTab';
@@ -274,11 +275,18 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         setMiniDraft(draft);
       }
     } else {
+      // CRITICAL FIX: Always reset drafts to defaults when opening for NEW spot creation.
+      // Without this, stale state from a previous edit session bleeds into the new creation,
+      // causing the GIF/photo replacement bug where the old spot's image appears in the editor.
       setTier(initialTier);
-      if (currentUser?.username) {
-        setMiniDraft(prev => ({ ...prev, creatorName: prev.creatorName || currentUser.username }));
-        setBigDraft(prev => ({ ...prev, creatorName: prev.creatorName || currentUser.username }));
-      }
+      setBigDraft({
+        ...DEFAULT_BIG_DRAFT,
+        creatorName: currentUser?.username || currentUser?.displayName || '',
+      });
+      setMiniDraft({
+        ...DEFAULT_MINI_DRAFT,
+        creatorName: currentUser?.username || currentUser?.displayName || '',
+      });
     }
   }, [editSpot, initialTier, isOpen, currentUser?.username]);
 
@@ -1051,22 +1059,31 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       }
 
       // 3. Instant visual preview for user with normalized clean image
+      // Always reset crop/zoom/pan transforms — a new image starts fresh from center
       updateDraft({
         imageUrl: optimized.dataUrl,
         photoZoom: 1,
         photoOffsetX: 0,
         photoOffsetY: 0,
+        imageFit: 'cover',
       });
 
       // 4. Background server-side compression & object storage
       try {
         const res = await api.uploadImage(optimized.dataUrl, optimized.filename);
         if (res?.imageUrl) {
-          updateDraft({ imageUrl: res.imageUrl });
+          // Also reset transforms here in case the user interacted during the upload delay
+          updateDraft({
+            imageUrl: res.imageUrl,
+            photoZoom: 1,
+            photoOffsetX: 0,
+            photoOffsetY: 0,
+            imageFit: 'cover',
+          });
         }
       } catch (err: any) {
-        console.warn('Background image upload notice:', err);
-        // Retain client-optimized dataUrl so preview remains interactive; will retry on submit
+        console.warn('Background image upload error:', err);
+        setErrorMessage(err?.message || 'Image upload failed. Please try a smaller file or another format.');
       }
     } catch (err: any) {
       console.error('File optimization error:', err);
@@ -1112,8 +1129,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
           if (uploadRes?.imageUrl) {
             finalImageUrl = uploadRes.imageUrl;
           }
-        } catch (e) {
-          console.warn('Image optimization fallback:', e);
+        } catch (e: any) {
+          console.warn('Image upload failed during submit:', e);
+          throw new Error(e?.message || 'Image upload failed. Please try a smaller file or another format.');
         }
       }
 
@@ -1298,25 +1316,25 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
     ? ALL_FONTS
     : ALL_FONTS.filter(f => f.category === selectedFontCategory);
 
-  const MOBILE_TOOLS: { id: string; label: string; icon: string; bigPopOnly?: boolean }[] = [
+  const MOBILE_TOOLS: { id: string; label: string; icon: AppIconName; bigPopOnly?: boolean }[] = [
     ...(tier === 'big_pop'
-      ? [{ id: 'photo', label: 'Tools', icon: '📐', bigPopOnly: true }]
+      ? [{ id: 'photo', label: 'Tools', icon: 'crop' as AppIconName, bigPopOnly: true }]
       : []),
     ...(tier === 'big_pop'
-      ? [{ id: 'adjust', label: 'Adjust', icon: '🎨', bigPopOnly: true }]
+      ? [{ id: 'adjust', label: 'Adjust', icon: 'adjust' as AppIconName, bigPopOnly: true }]
       : []),
     ...(tier === 'big_pop'
-      ? [{ id: 'retouch', label: 'Retouch', icon: '✨', bigPopOnly: true }]
+      ? [{ id: 'retouch', label: 'Retouch', icon: 'sparkles' as AppIconName, bigPopOnly: true }]
       : []),
-    { id: 'text', label: 'Text', icon: '✍️' },
-    { id: 'stickers', label: 'Stickers', icon: '💖' },
-    { id: 'draw', label: 'Draw', icon: '🖌️' },
-    { id: 'frames', label: 'Frames', icon: '🖼️' },
-    { id: 'themes', label: 'Background', icon: '🌈' },
+    { id: 'text', label: 'Text', icon: 'text' as AppIconName },
+    { id: 'stickers', label: 'Stickers', icon: 'sticker' as AppIconName },
+    { id: 'draw', label: 'Draw', icon: 'draw' as AppIconName },
+    { id: 'frames', label: 'Frames', icon: 'square' as AppIconName },
+    { id: 'themes', label: 'Background', icon: 'palette' as AppIconName },
     ...(tier === 'big_pop'
-      ? [{ id: 'audio', label: 'Audio', icon: '🎙️', bigPopOnly: true }]
+      ? [{ id: 'audio', label: 'Audio', icon: 'mic' as AppIconName, bigPopOnly: true }]
       : []),
-    { id: 'audience', label: 'Details', icon: '📝' },
+    { id: 'audience', label: 'Details', icon: 'note' as AppIconName },
   ];
 
   const handleMobileToolSelect = (toolId: string) => {
@@ -1595,8 +1613,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
               onClick={onClose}
               className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-base shrink-0 active:scale-95"
               title="Close"
+              aria-label="Close"
             >
-              ✕
+              <AppIcon name="close" size={18} />
             </button>
             <div className="flex items-center gap-1.5 min-w-0">
               <SpotPopLogo variant="icon" size={22} />
@@ -1644,11 +1663,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
               disabled={undoHistory.length === 0}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-all active:scale-90 border border-white/10 disabled:border-transparent"
               title={undoHistory.length > 0 ? `Undo (${undoHistory.length})` : 'Undo'}
+              aria-label="Undo"
             >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 7v6h6" />
-                <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
-              </svg>
+              <AppIcon name="undo" size={14} />
             </button>
             <button
               type="button"
@@ -1656,11 +1673,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
               disabled={redoHistory.length === 0}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-all active:scale-90 border border-white/10 disabled:border-transparent"
               title={redoHistory.length > 0 ? `Redo (${redoHistory.length})` : 'Redo'}
+              aria-label="Redo"
             >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 7v6h-6" />
-                <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13" />
-              </svg>
+              <AppIcon name="redo" size={14} />
             </button>
 
             {/* Top Right Action Button */}
@@ -1732,9 +1747,11 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteSticker(activeSelectedSticker.id)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                        aria-label="Delete Sticker"
                       >
-                        ✕ Delete
+                        <AppIcon name="trash" size="xs" />
+                        <span>Delete</span>
                       </button>
                     )}
                     <button
@@ -1760,8 +1777,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   type="button"
                   onClick={() => setErrorMessage(null)}
                   className="w-6 h-6 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label="Dismiss error"
                 >
-                  ✕
+                  <AppIcon name="close" size="xs" />
                 </button>
               </div>
             )}
@@ -1832,7 +1850,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                         : 'text-slate-400 hover:text-white hover:bg-white/5'
                         }`}
                     >
-                      <span className="text-lg leading-none shrink-0">{tool.icon}</span>
+                      <AppIcon name={tool.icon} size={18} className={isActive ? 'text-white' : 'text-slate-400'} />
                       <span className="text-[10px] font-bold tracking-tight leading-tight shrink-0 mt-0.5">{tool.label}</span>
                     </button>
                   );
@@ -1912,9 +1930,11 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteSticker(activeSelectedSticker.id)}
-                        className="px-2 py-0.5 rounded-md bg-rose-600/80 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                        className="px-2 py-0.5 rounded-md bg-rose-600/80 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                        aria-label="Delete Sticker"
                       >
-                        ✕ Delete
+                        <AppIcon name="trash" size="xs" />
+                        <span>Delete</span>
                       </button>
                     )}
                     <button
@@ -1966,7 +1986,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                         : 'text-slate-400 hover:text-white'
                         }`}
                     >
-                      <span>📐</span>
+                      <AppIcon name="crop" size={14} />
                       <span>Tools</span>
                     </button>
                   )}
@@ -1985,7 +2005,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                         : 'text-slate-400 hover:text-white'
                         }`}
                     >
-                      <span>🎨</span>
+                      <AppIcon name="adjust" size={14} />
                       <span>Adjust</span>
                     </button>
                   )}
@@ -2004,7 +2024,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                         : 'text-slate-400 hover:text-white'
                         }`}
                     >
-                      <span>✨</span>
+                      <AppIcon name="sparkles" size={14} />
                       <span>Retouch</span>
                     </button>
                   )}
@@ -2021,7 +2041,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       : 'text-slate-400 hover:text-white'
                       }`}
                   >
-                    <span>✍️</span>
+                    <AppIcon name="text" size={14} />
                     <span>Text</span>
                   </button>
 
@@ -2037,7 +2057,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       : 'text-slate-400 hover:text-white'
                       }`}
                   >
-                    <span>💖</span>
+                    <AppIcon name="sticker" size={14} />
                     <span>Stickers</span>
                   </button>
 
@@ -2054,7 +2074,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       : 'text-slate-400 hover:text-white'
                       }`}
                   >
-                    <span>🖌️</span>
+                    <AppIcon name="draw" size={14} />
                     <span>Draw</span>
                   </button>
 
@@ -2070,7 +2090,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       : 'text-slate-400 hover:text-white'
                       }`}
                   >
-                    <span>🖼️</span>
+                    <AppIcon name="square" size={14} />
                     <span>Frames</span>
                   </button>
 
@@ -2086,7 +2106,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       : 'text-slate-400 hover:text-white'
                       }`}
                   >
-                    <span>🌈</span>
+                    <AppIcon name="palette" size={14} />
                     <span>Background</span>
                   </button>
 
@@ -2103,7 +2123,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       : 'text-slate-400 hover:text-white'
                       }`}
                   >
-                    <span>📝</span>
+                    <AppIcon name="note" size={14} />
                     <span>Details</span>
                   </button>
 
@@ -2120,7 +2140,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                         : 'text-slate-400 hover:text-white'
                         }`}
                     >
-                      <span>🎙️</span>
+                      <AppIcon name="mic" size={14} />
                       <span>Audio</span>
                       {currentDraft.audioDraft && (
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -2152,10 +2172,11 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setErrorMessage(null)}
-                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                       title="Dismiss"
+                      aria-label="Dismiss error"
                     >
-                      ✕
+                      <AppIcon name="close" size="xs" />
                     </button>
                   </div>
                 )}
@@ -2200,8 +2221,14 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   }`}
                 title="Change audience & privacy"
               >
-                <span>{currentDraft.visibility === 'private' ? '🔒 Private' : currentDraft.visibility === 'friends_only' ? '👥 Friends' : '🌍 Public'}</span>
-                <span className="text-[10px] text-slate-400">⌵</span>
+                <span className="flex items-center gap-1.5">
+                  <AppIcon
+                    name={currentDraft.visibility === 'private' ? 'lock' : currentDraft.visibility === 'friends_only' ? 'friends' : 'explore'}
+                    size={13}
+                  />
+                  <span>{currentDraft.visibility === 'private' ? 'Private' : currentDraft.visibility === 'friends_only' ? 'Friends' : 'Public'}</span>
+                </span>
+                <AppIcon name="chevron-down" size={11} className="text-slate-400" />
               </button>
             </div>
 

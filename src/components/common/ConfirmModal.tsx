@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { AppIcon } from './AppIcon';
 
 export interface ConfirmModalProps {
   isOpen: boolean;
@@ -8,7 +9,7 @@ export interface ConfirmModalProps {
   cancelText?: string;
   danger?: boolean;
   warningBadge?: string;
-  icon?: string;
+  icon?: React.ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
   isLoading?: boolean;
@@ -41,7 +42,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
   if (!isOpen) return null;
 
-  const defaultIcon = danger ? '⚠️' : 'ℹ️';
+  const defaultIcon = danger ? (
+    <AppIcon name="alert" size="md" className="text-rose-400" />
+  ) : (
+    <AppIcon name="info" size="md" className="text-white" />
+  );
   const displayIcon = icon || defaultIcon;
 
   return (

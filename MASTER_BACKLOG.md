@@ -612,3 +612,113 @@ This backlog is maintained autonomously by the **CTO / Main Orchestrator**. Task
 - **Status**: Completed
 - **Test Evidence**: 115/115 automated tests passing across 18 suites (`tests/admin-god-mode.test.ts`), clean production build in 1.08s, 0 TypeScript compiler errors.
 - **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-044]: Fix Animated GIF Asset Cache & Polaroid Frame Crop Ratio Override
+- **Priority**: P0 (Major Media Fidelity & Card Rendering Blocker)
+- **Assigned Agent**: senior-engineer & qa-engineer
+- **Description**: Resolve issue where animated GIFs were overridden by static photos or truncated placeholders, and Polaroid cards lost their frame container when `aspectRatio: 'full'` was selected:
+  1. **GIF Disk Integrity & Overwrite**: Updated `server/imageService.ts` to check buffer byte length against existing disk files during deduplication, ensuring truncated or single-frame placeholder GIFs are overwritten with incoming multi-frame animations.
+  2. **Polaroid Frame Container Protection**: In `src/components/canvas/SpotCard.tsx`, decoupled Polaroid cards (`shape === 'polaroid'`) from full-bleed image overrides (`absolute inset-0`), ensuring Polaroid frame styling and aspect ratios are always rendered.
+  3. **Asset & Spot Restoration**: Restored the authentic 2.17MB, 119-frame animated GIF (`uploads/images/e6ac0747be70d9ca/animated.gif`) and synced spots `sp_1796013167817_gpms` (Vivek) and `sp_1796014700282_1539` (Riya).
+- **Status**: Completed
+- **Test Evidence**: 137/137 tests passing across 22 suites, clean TypeScript check (`npx tsc --noEmit`), and verified HTTP 200 MIME `image/gif` responses (2,173,256 bytes) on live endpoints.
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-045]: High-Resolution Zoom Rendering & Compositor Clarity Engine
+- **Priority**: P1 (Visual Quality & Ultra-Zoom Asset Clarity)
+- **Assigned Agent**: senior-engineer & performance-engineer & ui-ux-engineer
+- **Description**: Resolved canvas blurriness and pixelation when zooming in up to 3.5x camera scale or using card/photo zoom:
+  1. **Compositor Texture Decoupling**: Replaced permanent `willChange: 'transform'` on `.canvas-world` in `SpotCanvas.tsx` with dynamic `isDragging ? 'transform' : 'auto'`, eliminating Blink/Skia's low-res backing texture lock and enabling the browser to re-rasterize crisply at high zoom.
+  2. **High-Res Master Asset Generation**: Updated `server/imageService.ts` to generate both standard `preview.webp` (1000x1200 max) and crystal-sharp `highres.webp` (up to 2048x2048 at 90% quality), and prevented `cleanupOrphans` from deleting `highres.webp`.
+  3. **Dynamic Responsive Image Delivery**: Enhanced `SpotCard.tsx` and `FastSpotCard` with zoom-aware responsive `srcset` (`${preview} 1x, ${highres} 2x`), dynamic `highres.webp` swapping at zoom > 1.05x, `-webkit-optimize-contrast` image rendering, and `translateZ(0)` subpixel alignment.
+  4. **Modal Parity**: Configured `SpotDetailModal.tsx` to automatically render `SpotCard` with `canvasZoom={2}` for crystal-clear presentation.
+- **Status**: Completed
+- **Test Evidence**: 137/137 automated tests passing across 22 suites, 0 TypeScript compiler errors, clean Vite production build (985ms), and verified HTTP 200 highres image endpoint (520KB vs 180KB preview).
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-046]: Redesign Friends & Connections Modal (Neon Glassmorphism & Scrapbook Aesthetic)
+- **Priority**: P1 (Visual Polish & Social UX Parity)
+- **Assigned Agent**: ui-ux-engineer & senior-engineer
+- **Description**: Redesigned the Friends & Connections modal to match the provided neon-frosted scrapbook aesthetic:
+  1. **Scrapbook Header & Taped Polaroid Badge**: Added tilted mini-polaroid badge with washi tape, "Friends & Connections ♡" heading with pink hand-drawn heart, and subtle ripped-paper grid corner accents.
+  2. **Top Pill Navigation Bar**: Implemented four rounded pill tabs: `Friends` (with pink-magenta gradient & count badge), `Requests` (with notification dot), `Pops` (stack icon & count badge), and `Find` (magnifying glass icon).
+  3. **Dual Interactive Stat Cards**: Followers (deep purple gradient with wave vector) and Following (dark cyan/teal gradient with wave vector) with large counters and active glowing rings.
+  4. **Pill Search Bar**: Full-width rounded-full input with search icon and context-sensitive placeholder.
+  5. **Empty State Doodle & CTA**: Hand-drawn sparkling lines, two overlapping smiling mini-polaroid photos pinned with a pink pushpin, curly doodle arrow, and vibrant gradient `Find creators to follow →` CTA button.
+  6. **List Item Polish**: Enhanced creator cards with glowing avatar rings, Wall navigation buttons, and responsive actions.
+- **Status**: Completed
+- **Test Evidence**: 137/137 automated tests passing across 22 suites, 0 TypeScript compiler errors, clean Vite build in 954ms.
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-047]: Global Icon System & Responsive UI Standardization (Lucide Architecture)
+- **Priority**: P0 (Design System & Global UI Consistency)
+- **Assigned Agent**: senior-engineer & ui-ux-engineer & qa-engineer
+- **Description**: Standardized the entire SPOTPOP visual interface onto a unified, free, open-source Lucide Icon system across desktop, laptop, tablet, mobile, and PWA:
+  1. **Design System & CSS Tokens**: Created `src/styles/icons.css` declaring CSS variables (`--icon-size-xs` to `--icon-size-xl`, stroke widths 1.85px–2.2px, semantic accent colors `#FF2E93`, `#A855F7`, `#00F0FF`, and touch target sizing `--btn-icon-size: 44px`), imported directly into `src/index.css`.
+  2. **Central Icon Component (`AppIcon.tsx`)**: Built a reusable, accessible `<AppIcon name="..." size="..." />` component supporting 70+ semantic UI names mapped directly to tree-shaken Lucide icons with consistent stroke weight, round linecaps/joins, and customizable colors/fills.
+  3. **Global UI Component Standardization**:
+     - `Header.tsx`: Search, friends/connections, notifications, and profile controls.
+     - `BottomDock.tsx`: Home, reels, create pop, friends, search, and user profile icons.
+     - `PWAInstallButton.tsx`: Download & smartphone installation triggers.
+     - `ExploreBar.tsx`: Category chips (trending, newest, photos, sticky notes, artwork, quotes), directional carets, and drawer close.
+     - `SpotCanvas.tsx`: Map controls, zoom in/out, fullscreen toggle, and center crosshair button.
+     - `SearchDrawer.tsx`: Search input, filter category pills, suggestions, and recent search history removal.
+     - `ActivityDrawer.tsx`: Activity stream, friend follow requests, and drawer dismissal.
+     - `SpotDetailModal.tsx`: Like, comment, share, connect pops, center on canvas, and modal close.
+     - `CreatorProfileModal.tsx`: Settings, edit profile, privacy lock, account actions, and posts/reels tabs.
+     - `CreateSpotModal.tsx`: Editor toolbars, canvas manipulation, delete buttons, privacy pills, and modal dismiss.
+     - `ViralShareKitModal.tsx`: Sparkles header, QR toggle, copy link, download PNG, WhatsApp, and Web Share actions.
+     - `UserAccountModal.tsx`: Auth forms, password visibility toggles, private account lock, edit/delete pops, and sign out.
+     - `PopReelsModal.tsx`: Audio play/pause, volume mute/unmute, like, comments, share, teleport to canvas, and dismiss.
+     - `FriendsModal.tsx`: Header polaroid icon, pill navigation tabs, followers/following cards, search bar, and CTA button.
+     - `AdminPanelModal.tsx`: Search bars, refresh, close controls, and submodal creation actions.
+     - `SpotCard.tsx`: Interactive canvas editing handles (delete headline, delete subtext, delete tag, delete layer, delete sticker, duplicate, and rotate).
+     - `PolicyModal.tsx` & `ConfirmModal.tsx`: Close, dismiss, and confirmation icons.
+  4. **Strict Functional & UGC Protection**: Preserved creative user-generated content, stickers, and reaction trays while eliminating 100% of raw unicode symbols (`✕`, `▲`, `▼`, `+`, `−`, `⧉`, `↻`) and inconsistent inline SVGs from UI buttons.
+- **Status**: Completed
+- **Test Evidence**: 137/137 automated unit/integration tests passing across 22 suites, 0 TypeScript compiler errors (`npx tsc --noEmit`), clean production build in 1.53s, responsive touch targets >= 44x44px.
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-048]: Redesign Friends-Only Locked Pop View (Neon Frosted Scrapbook & Reels Rail)
+- **Priority**: P1 (Visual Polish & Social UX Parity)
+- **Assigned Agent**: senior-engineer & ui-ux-engineer
+- **Description**: Redesigned the locked view for Friends-Only Pops in both `PopReelsModal.tsx` and `SpotDetailModal.tsx` to precisely match the user's reference mockup:
+  1. **Top Stories Progress & Controls**:
+     - Added story progress dash indicators at the top (`===`) with active segment glowing hot pink (`#FF2E93`).
+     - Added SpotPop brand pill with pink SP logo badge.
+     - Added Fullscreen toggle button (`AppIcon name="maximize"` / `"minimize"`) and close button (`AppIcon name="close"`).
+  2. **Center Locked Scrapbook Card (`FriendsOnlyLockedCard.tsx`)**:
+     - Frosted glass container (`bg-[#130E26]/90 backdrop-blur-2xl`) with glowing neon pink/magenta border (`border-pink-500/50 shadow-[0_0_40px_rgba(255,46,147,0.28)]`).
+     - Top washi tape accent (`bg-white/25 backdrop-blur-md border-y border-white/40 shadow-sm -rotate-1`).
+     - Tilted polaroid card (`-rotate-3`) with night sky, mountain landscape silhouettes, crescent moon, twinkling stars, and glowing 3D padlock in golden-pink gradient with keyhole.
+     - Top-right white doodle sparkle rays (`\ | /`).
+     - Heading: `👥 Friends Only Pop` with dual friends icon and bold Outfit font.
+     - Subtitle: `Request to follow @{creatorName} — they must accept before this Pop unlocks.`
+     - Primary Action: Glowing gradient pill button `[👤+ Request to Follow]` (`bg-gradient-to-r from-[#FF2E93] via-[#D81B7F] to-[#7928CA]`) or `[⏳ Request Sent]` state.
+     - Secondary Action: `[👁 Preview (Blurred)]` glass pill button toggling blurred peek of underlying card.
+     - Bottom subtle violet wave graphics.
+  3. **Right-Hand Vertical Action Rail**:
+     - Like button (`♡ 0` / count).
+     - Chat button (`💬 Chat`).
+     - React button (`🔥 React` with amber flame glow).
+     - Share button (`✈ Share` with paper plane icon).
+     - Wall button (`🧭 Wall` with glowing pink gradient button and pink label).
+  4. **Bottom Metadata Bar & Ambient Neon Waves**:
+     - Creator pill: circular purple avatar `[V]` with `@creatorName`.
+     - Follow button: `+ Follow` pill with pink border and glow.
+     - View count pill: `👁 3`.
+     - Hashtag pill: `#bitch` in cyan/purple.
+     - Bottom-right corner ambient neon purple wave graphics.
+- **Status**: Completed
+- **Test Evidence**: 137/137 automated tests passing across 22 suites, 0 TypeScript compilation errors (`npx tsc --noEmit`), clean production build in 1.13s with automatic code splitting (`FriendsOnlyLockedCard-Ha3nFwRh.js`).
+- **Review Result**: Approved by CTO.

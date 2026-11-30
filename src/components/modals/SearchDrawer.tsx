@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Spot } from '../../types';
 import { api } from '../../services/api';
 import { HorizontalScroll } from '../common/HorizontalScroll';
+import { AppIcon, AppIconName } from '../common/AppIcon';
 
 interface CreatorResult {
   username: string;
@@ -17,6 +18,7 @@ interface SearchDrawerProps {
   onClose: () => void;
   onSelectSpot: (spot: Spot) => void;
   onSelectCreator?: (username: string) => void;
+  initialQuery?: string;
 }
 
 const SUGGESTIONS = [
@@ -36,8 +38,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
   onClose,
   onSelectSpot,
   onSelectCreator,
+  initialQuery,
 }) => {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery || '');
+
   const [filter, setFilter] = useState('all');
   const [spots, setSpots] = useState<Spot[]>([]);
   const [creators, setCreators] = useState<CreatorResult[]>([]);
@@ -50,6 +54,39 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Immediate search execution (for initial open, tag clicks, filters)
+  const executeSearch = (targetQuery: string, targetFilter: string) => {
+    setLoading(true);
+    Promise.all([
+      api.search(targetQuery, targetFilter),
+      api.getSuggestions(targetQuery.trim() || '', 'all', 8).catch(() => ({ users: [], hashtags: [], locations: [], spots: [] })),
+    ])
+      .then(([data, suggData]) => {
+        setSpots(data.spots || data.results || []);
+        setCreators(data.creators || []);
+        setSuggestions({
+          users: suggData.users || [],
+          hashtags: suggData.hashtags || [],
+          locations: suggData.locations || [],
+        });
+        setSelectedIndex(-1);
+      })
+      .catch((err) => {
+        console.error('Search query error', err);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      const q = initialQuery !== undefined ? initialQuery : query;
+      setQuery(q);
+      executeSearch(q, filter);
+    }
+  }, [isOpen, initialQuery]);
 
   // Load recent searches from localStorage
   useEffect(() => {
@@ -176,9 +213,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
         {/* Search Header Bar */}
         <div className="p-4 border-b border-white/10 flex items-center gap-3 bg-black/40">
           <div className="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center shrink-0 text-slate-400">
-            <svg className="w-5 h-5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
+            <AppIcon name="search" size={20} className="text-slate-300" />
           </div>
 
           <input
@@ -186,7 +221,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search spot ID, creator name, memory title, quote or keyword..."
+            placeholder="Search spot ID, creator, title, description, or keyword..."
             className="flex-1 bg-transparent text-white text-base sm:text-lg placeholder-slate-500 focus:outline-hidden"
           />
 
@@ -194,6 +229,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
             <button
               onClick={() => {
                 setQuery('');
+                executeSearch('', filter);
                 inputRef.current?.focus();
               }}
               className="min-w-11 h-11 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors flex items-center justify-center text-xs font-semibold cursor-pointer"
@@ -208,7 +244,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
             title="Close (Esc)"
             aria-label="Close"
           >
-            ✕
+            <AppIcon name="close" size={18} />
           </button>
         </div>
 
@@ -216,24 +252,28 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
         <div className="px-4 py-2.5 bg-black/20 border-b border-white/10">
           <HorizontalScroll className="gap-1.5">
             {[
-              { id: 'all', label: 'All' },
-              { id: 'trending', label: '🔥 Trending' },
-              { id: 'big', label: '📸 Big Pop' },
-              { id: 'mini', label: '📝 Mini Pop' },
-              { id: 'photo', label: '🖼️ Photos' },
-              { id: 'notes', label: '📌 Notes' },
-              { id: 'featured', label: '⭐ Featured' },
+              { id: 'all', label: 'All', icon: undefined },
+              { id: 'trending', label: 'Trending', icon: 'trending' as AppIconName },
+              { id: 'big', label: 'Big Pop', icon: 'photo' as AppIconName },
+              { id: 'mini', label: 'Mini Pop', icon: 'sticky' as AppIconName },
+              { id: 'photo', label: 'Photos', icon: 'photos' as AppIconName },
+              { id: 'notes', label: 'Notes', icon: 'sticky' as AppIconName },
+              { id: 'featured', label: 'Featured', icon: 'sparkles' as AppIconName },
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setFilter(tab.id)}
-                className={`py-1.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                onClick={() => {
+                  setFilter(tab.id);
+                  executeSearch(query, tab.id);
+                }}
+                className={`py-1.5 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
                   filter === tab.id
                     ? 'bg-gradient-to-r from-[#FF2E93] to-[#FF5EAA] text-white shadow-md shadow-pink-500/20'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
               >
-                {tab.label}
+                {tab.icon && <AppIcon name={tab.icon} size={13} className={filter === tab.id ? 'text-white' : 'text-slate-400'} />}
+                <span>{tab.label}</span>
               </button>
             ))}
           </HorizontalScroll>
@@ -245,7 +285,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
           {query.trim() && (suggestions.hashtags.length > 0 || suggestions.users.length > 0 || suggestions.locations.length > 0) && (
             <div className="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-                <span>⚡ Instant Auto-Suggestions</span>
+                <span className="flex items-center gap-1.5">
+                  <AppIcon name="newest" size={13} className="text-amber-400" />
+                  <span>Instant Auto-Suggestions</span>
+                </span>
                 <span className="text-[9px] text-pink-400 font-normal">Tap to filter</span>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -259,7 +302,9 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                         onSelectCreator(u.username);
                         onClose();
                       } else {
-                        setQuery(`@${u.username}`);
+                        const newQ = `@${u.username}`;
+                        setQuery(newQ);
+                        executeSearch(newQ, filter);
                       }
                     }}
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/30 text-xs text-pink-200 transition-colors cursor-pointer"
@@ -278,7 +323,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                   <button
                     key={h.tag}
                     type="button"
-                    onClick={() => setQuery(h.tag)}
+                    onClick={() => {
+                      setQuery(h.tag);
+                      executeSearch(h.tag, filter);
+                    }}
                     className="px-2.5 py-1 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-xs font-mono font-bold text-purple-200 transition-colors cursor-pointer flex items-center gap-1"
                   >
                     <span>{h.tag.startsWith('#') ? h.tag : `#${h.tag}`}</span>
@@ -291,10 +339,13 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                   <button
                     key={loc.name}
                     type="button"
-                    onClick={() => setQuery(loc.name)}
-                    className="px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs text-amber-200 transition-colors cursor-pointer flex items-center gap-1"
+                    onClick={() => {
+                      setQuery(loc.name);
+                      executeSearch(loc.name, filter);
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs text-amber-200 transition-colors cursor-pointer flex items-center gap-1.5"
                   >
-                    <span>📍</span>
+                    <AppIcon name="location" size={13} className="text-amber-400" />
                     <span>{loc.name}</span>
                   </button>
                 ))}
@@ -320,16 +371,19 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                     {recentSearches.map((item) => (
                       <button
                         key={item}
-                        onClick={() => setQuery(item)}
+                        onClick={() => {
+                          setQuery(item);
+                          executeSearch(item, filter);
+                        }}
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 hover:text-white transition-all group"
                       >
-                        <span className="text-slate-500 group-hover:text-slate-300">🕒</span>
+                        <AppIcon name="clock" size={13} className="text-slate-500 group-hover:text-slate-300" />
                         <span>{item}</span>
                         <span
                           onClick={(e) => removeRecentSearch(item, e)}
-                          className="text-slate-500 hover:text-rose-400 text-[10px] ml-1 p-0.5 rounded-sm"
+                          className="text-slate-500 hover:text-rose-400 text-[10px] ml-1 p-0.5 rounded-sm flex items-center"
                         >
-                          ✕
+                          <AppIcon name="close" size={11} />
                         </span>
                       </button>
                     ))}
@@ -348,7 +402,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                     return (
                       <button
                         key={sug}
-                        onClick={() => setQuery(cleanText)}
+                        onClick={() => {
+                          setQuery(cleanText);
+                          executeSearch(cleanText, filter);
+                        }}
                         className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/20 text-xs text-slate-300 hover:text-[#FF2E93] transition-all"
                       >
                         {sug}

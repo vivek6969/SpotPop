@@ -146,7 +146,7 @@ export const api = {
     total: number;
   }> {
     const params = new URLSearchParams({ q: query, filter });
-    const res = await fetch(`${API_BASE}/search?${params}`);
+    const res = await fetch(`${API_BASE}/search?${params}`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Search failed');
     return res.json();
   },

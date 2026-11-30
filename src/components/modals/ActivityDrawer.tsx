@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ActivityEvent, User, FollowRequestItem } from '../../types';
 import { api } from '../../services/api';
+import { AppIcon } from '../common/AppIcon';
 
 interface ActivityDrawerProps {
   isOpen: boolean;
@@ -123,8 +124,8 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
         {/* Header */}
         <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between shrink-0 bg-black/40">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF2E93] to-amber-500 flex items-center justify-center text-lg shadow-sm">
-              ⚡
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF2E93] to-amber-500 flex items-center justify-center text-white shadow-sm">
+              <AppIcon name="newest" size={18} />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -150,10 +151,11 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
             )}
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               title="Close"
+              aria-label="Close"
             >
-              ✕
+              <AppIcon name="close" size={18} />
             </button>
           </div>
         </div>
@@ -206,7 +208,7 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/20 via-[#FF2E93]/20 to-purple-600/20 border border-amber-400/40 space-y-2.5 mb-3 shadow-lg">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm">📬</span>
+                  <AppIcon name="bell" size={16} className="text-amber-300" />
                   <h4 className="text-xs font-bold text-white uppercase tracking-wider">
                     Follow Requests ({pendingRequests.length})
                   </h4>
