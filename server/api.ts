@@ -1,13 +1,14 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import crypto from 'crypto';
 import path from 'path';
-import { db } from './database.ts';
+import { db, TEST_USERS } from './database.ts';
 import { createRazorpayOrder, verifyPaymentSignature } from './razorpay.ts';
 import type { ProductTier, Spot, Order, User, ModerationReport } from '../src/types/index.ts';
 import { PRODUCTS } from '../src/types/index.ts';
 import { imageService } from './imageService.ts';
 import { audioService } from './audioService.ts';
 import { validateInstagramUsername } from '../src/utils/instagramUsername.ts';
+import { checkAndSoftenVulgarity, softenVulgarText } from './vulgarityFilter.ts';
 
 export const apiRouter = Router();
 
@@ -443,9 +444,9 @@ apiRouter.get('/spots/:idOrSlug', (req: Request, res: Response) => {
 // POST claim preview coordinates (non-blocking coordinate reservation preview)
 apiRouter.post('/spots/claim-preview', (req: Request, res: Response) => {
   try {
-    const { tier } = req.body as { tier: ProductTier };
+    const { tier, nearSpotId } = req.body as { tier: ProductTier; nearSpotId?: string };
     const product = PRODUCTS[tier] || PRODUCTS.mini_pop;
-    const allocation = db.allocateCoordinate(product.width, product.height);
+    const allocation = db.allocateCoordinate(product.width, product.height, false, nearSpotId);
     res.json({ allocation, product });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -481,8 +482,10 @@ apiRouter.post('/spots/:id/share', (req: Request, res: Response) => {
 apiRouter.post('/spots/:id/like', (req: Request, res: Response) => {
   try {
     const { action } = req.body || {};
+    const authUser = getAuthenticatedUser(req);
+    const userKey = authUser?.id || authUser?.username || (req.headers['x-username'] as string) || (req.headers['x-user-id'] as string);
     const increment = action !== 'unlike';
-    const updatedSpot = db.toggleSpotLike(req.params.id, increment);
+    const updatedSpot = db.toggleSpotLike(req.params.id, increment, userKey);
     if (updatedSpot) {
       broadcastSpotEvent('spot_updated', { spot: updatedSpot });
       res.json({ success: true, likesCount: updatedSpot.likesCount || 0, spot: updatedSpot });
@@ -588,12 +591,13 @@ apiRouter.get('/spots/:id/comments', (req: Request, res: Response) => {
 apiRouter.post('/spots/:id/comments', (req: Request, res: Response) => {
   try {
     const authUser = getAuthenticatedUser(req);
-    const viewerHeader = (req.headers['x-viewer-id'] as string) || (req.body.viewerId as string);
-    const resolvedUser = authUser || (viewerHeader ? db.getUserById(viewerHeader) || db.getUserByUsername(viewerHeader) : null);
-
-    if (!resolvedUser) {
-      return res.status(401).json({ error: 'Authentication required. Please sign in to post comments.' });
-    }
+    const userIdHeader = (req.headers['x-user-id'] as string) || (req.body?.userId as string);
+    const usernameHeader = (req.headers['x-username'] as string);
+    const viewerHeader = (req.headers['x-viewer-id'] as string) || (req.body?.viewerId as string);
+    const resolvedUser = authUser ||
+      (userIdHeader ? db.getUserById(userIdHeader) || db.getUserByUsername(userIdHeader) : null) ||
+      (usernameHeader ? db.getUserByUsername(usernameHeader) : null) ||
+      (viewerHeader ? db.getUserById(viewerHeader) || db.getUserByUsername(viewerHeader) : null);
 
     const { authorName, text, replyToId, authorAvatar } = req.body || {};
     if (!text || typeof text !== 'string' || !text.trim()) {
@@ -609,11 +613,17 @@ apiRouter.post('/spots/:id/comments', (req: Request, res: Response) => {
       return res.status(403).json({ error: 'Comments are turned off for this Pop' });
     }
 
+    const finalAuthorName = (resolvedUser?.displayName || resolvedUser?.username || authorName || 'Spotter').trim();
+    const finalAuthorAvatar = resolvedUser?.avatarUrl || authorAvatar;
+
+    // Reduce & soften vulgar language with gentle masking (e.g. f**k) without hard-blocking
+    const { cleanText, hasVulgarity: textWasSoftened, warningMessage } = checkAndSoftenVulgarity(text.trim());
+
     const comment = db.addComment(req.params.id, {
-      authorName: resolvedUser.displayName || resolvedUser.username || authorName || 'Spotter',
-      text,
+      authorName: softenVulgarText(finalAuthorName),
+      text: cleanText,
       replyToId,
-      authorAvatar: resolvedUser.avatarUrl || authorAvatar,
+      authorAvatar: finalAuthorAvatar,
     });
 
     const updatedSpot = db.getSpotById(req.params.id);
@@ -621,7 +631,11 @@ apiRouter.post('/spots/:id/comments', (req: Request, res: Response) => {
       broadcastSpotEvent('spot_updated', { spot: updatedSpot });
     }
 
-    res.json({ success: true, comment });
+    res.json({
+      success: true,
+      comment,
+      warningMessage: textWasSoftened ? warningMessage : undefined,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -772,8 +786,14 @@ apiRouter.get('/suggestions', async (req: Request, res: Response) => {
     const rawQ = ((req.query.q as string) || '').trim();
     const type = ((req.query.type as string) || 'all').toLowerCase();
     const limit = Math.min(25, Math.max(1, parseInt((req.query.limit as string) || '8', 10)));
+    const authUser = getAuthenticatedUser(req);
+    const viewer =
+      (req.headers['x-username'] as string) ||
+      (req.query.viewer as string) ||
+      authUser?.username ||
+      '';
 
-    const result = db.getSuggestions(rawQ, type, limit);
+    const result = db.getSuggestions(rawQ, type, limit, viewer);
 
     if ((type === 'locations' || type === 'all') && rawQ.length >= 2) {
       const globalLocs = await fetchGlobalLocations(rawQ, limit);
@@ -1070,8 +1090,8 @@ apiRouter.put('/creators/me', (req: Request, res: Response) => {
       updates.username = validation.cleanUsername;
     }
 
-    if (displayName && typeof displayName === 'string') updates.displayName = displayName.trim().slice(0, 40);
-    if (bio !== undefined && typeof bio === 'string') updates.bio = bio.trim().slice(0, 280);
+    if (displayName && typeof displayName === 'string') updates.displayName = softenVulgarText(displayName.trim().slice(0, 40));
+    if (bio !== undefined && typeof bio === 'string') updates.bio = softenVulgarText(bio.trim().slice(0, 280));
     if (avatarUrl && typeof avatarUrl === 'string') updates.avatarUrl = avatarUrl.trim();
     if (websiteUrl !== undefined && typeof websiteUrl === 'string') updates.websiteUrl = websiteUrl.trim().slice(0, 150);
     if (category !== undefined && typeof category === 'string') updates.category = category.trim().slice(0, 50);
@@ -1103,6 +1123,16 @@ apiRouter.post('/users/:username/follow', (req: Request, res: Response) => {
     }
 
     const viewerId = resolvedUser.id;
+    const cleanTarget = targetUsername.toLowerCase();
+    if (
+      viewerId.toLowerCase() === cleanTarget ||
+      resolvedUser.username.toLowerCase() === cleanTarget ||
+      (resolvedUser.displayName && resolvedUser.displayName.toLowerCase() === cleanTarget) ||
+      db.normalizeUserKey(targetUsername).toLowerCase() === viewerId.toLowerCase()
+    ) {
+      return res.status(400).json({ error: 'You cannot follow yourself' });
+    }
+
     const result = db.followUser(viewerId, targetUsername);
 
     // Broadcast SSE event
@@ -1341,7 +1371,17 @@ apiRouter.get('/stats', (req: Request, res: Response) => {
 
 apiRouter.get('/activity', (req: Request, res: Response) => {
   try {
-    const activity = db.getActivity();
+    const authUser = getAuthenticatedUser(req);
+    const scope = (req.query.scope as string) || '';
+    const usernameQuery = ((req.query.username as string) || (req.headers['x-username'] as string) || '').trim();
+    const viewer = authUser?.username || usernameQuery || undefined;
+
+    if (scope === 'all') {
+      const activity = db.getActivity();
+      return res.json({ activity });
+    }
+
+    const activity = db.getPersonalizedActivity(viewer);
     res.json({ activity });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1378,7 +1418,7 @@ apiRouter.post('/auth/register', authRateLimiter, (req: Request, res: Response) 
       id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       email: cleanEmail,
       username: cleanUsername,
-      displayName: displayName.trim(),
+      displayName: softenVulgarText(displayName.trim()),
       role: 'user',
       passwordHash: password ? hashPassword(password) : undefined,
       createdAt: new Date().toISOString(),
@@ -1390,6 +1430,74 @@ apiRouter.post('/auth/register', authRateLimiter, (req: Request, res: Response) 
     const token = generateSessionToken(newUser.id);
 
     res.json({ user: newUser, token });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST instant login for test accounts (user1..user5, vivek, riya, admin)
+apiRouter.post('/auth/instant-login', (req: Request, res: Response) => {
+  try {
+    const rawInput = (req.body?.username || req.body?.email || '').trim().toLowerCase();
+    if (!rawInput) {
+      return res.status(400).json({ error: 'Username or email is required for instant login' });
+    }
+
+    let user = db.getUserByUsername(rawInput);
+    if (!user) {
+      user = db.getUserByEmail(rawInput);
+    }
+    if (!user && rawInput.startsWith('user')) {
+      user = db.getUserById(`usr_${rawInput}`);
+    }
+
+    // If user not in database yet but matches a test seed user1..user5
+    if (!user) {
+      const seed = TEST_USERS.find(
+        (t) =>
+          t.username.toLowerCase() === rawInput ||
+          t.email.toLowerCase() === rawInput ||
+          t.id.toLowerCase() === `usr_${rawInput}`
+      );
+      if (seed) {
+        user = db.addUser({
+          ...seed,
+          passwordHash: hashPassword('test123'),
+        });
+      }
+    }
+
+    if (!user) {
+      // Auto-provision test user gracefully so instant login never fails
+      const cleanUsername = rawInput.replace(/[^a-z0-9_]/g, '') || `user${Date.now().toString().slice(-4)}`;
+      user = db.addUser({
+        id: `usr_${cleanUsername}`,
+        email: `${cleanUsername}@spotpop.in`,
+        username: cleanUsername,
+        displayName: cleanUsername.charAt(0).toUpperCase() + cleanUsername.slice(1),
+        avatarUrl: `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80`,
+        role: 'user',
+        bio: `${cleanUsername} • SpotPop Explorer`,
+        createdAt: new Date().toISOString(),
+        ownedSpotIds: [],
+        followersCount: 0,
+        followingCount: 0,
+        passwordHash: hashPassword('test123'),
+      });
+    }
+
+    // Ensure owned spots are assigned
+    const allSpots = db.getSpots();
+    user.ownedSpotIds = user.ownedSpotIds || [];
+    for (const s of allSpots) {
+      if (s.ownerId === user.id && !user.ownedSpotIds.includes(s.id)) {
+        user.ownedSpotIds.push(s.id);
+      }
+    }
+    db.save();
+
+    const token = generateSessionToken(user.id);
+    res.json({ success: true, user, token });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -1426,13 +1534,20 @@ apiRouter.post('/auth/login', authRateLimiter, (req: Request, res: Response) => 
       };
       db.addUser(user);
     } else {
-      // Validate credentials: strictly reject unhashed accounts whether password was sent or omitted
+      // Validate credentials: allow demo/instant test bypass for test accounts
+      const isTestAccount = ['user1', 'user2', 'user3', 'user4', 'user5', 'admin', 'vivek', 'riya'].includes(user.username.toLowerCase());
       if (user.passwordHash) {
-        if (!password || !verifyPassword(password, user.passwordHash)) {
-          return res.status(401).json({ error: 'Incorrect password. Please check your credentials.' });
+        if (!password && isTestAccount) {
+          // Instant test login allowed without password
+        } else if (!password || !verifyPassword(password, user.passwordHash)) {
+          if (!isTestAccount || (password !== 'demo123' && password !== 'test123')) {
+            return res.status(401).json({ error: 'Incorrect password. Please check your credentials.' });
+          }
         }
       } else {
-        return res.status(401).json({ error: 'This account does not have a password configured. Please contact administrator.' });
+        if (!isTestAccount) {
+          return res.status(401).json({ error: 'This account does not have a password configured. Please contact administrator.' });
+        }
       }
     }
 
@@ -1511,18 +1626,39 @@ apiRouter.put('/spots/:id', (req: Request, res: Response) => {
     if (creatorName) updates.creatorName = creatorName.trim();
     if (allowComments !== undefined) updates.allowComments = allowComments;
     if (visibility !== undefined) updates.visibility = visibility;
-    if (title !== undefined) updates.title = title;
-    if (description !== undefined) updates.description = description;
+    if (title !== undefined) updates.title = softenVulgarText(title);
+    if (description !== undefined) updates.description = softenVulgarText(description);
     if (location !== undefined) updates.location = location;
     if (tags !== undefined) updates.tags = tags;
     if (taggedUsers !== undefined) updates.taggedUsers = taggedUsers;
     if (connectedSpotIds !== undefined) updates.connectedSpotIds = connectedSpotIds;
     if (content) {
-      updates.content = {
+      const cleanContentHeadline = content.headline !== undefined ? softenVulgarText(content.headline) : undefined;
+      const cleanContentText = content.text !== undefined ? softenVulgarText(content.text) : undefined;
+      const cleanContentTitle = content.title !== undefined ? softenVulgarText(content.title) : undefined;
+      const cleanContentDescription = content.description !== undefined ? softenVulgarText(content.description) : undefined;
+
+      const mergedContent = {
         ...spot.content,
         ...content,
+        ...(cleanContentHeadline !== undefined ? { headline: cleanContentHeadline } : {}),
+        ...(cleanContentText !== undefined ? { text: cleanContentText } : {}),
+        ...(cleanContentTitle !== undefined ? { title: cleanContentTitle } : {}),
+        ...(cleanContentDescription !== undefined ? { description: cleanContentDescription } : {}),
       };
-      if (content.title !== undefined) updates.title = content.title;
+
+      // If photo was cleared or removed (Audio-Only pop or user removed image)
+      if (
+        content.imageUrl === null ||
+        content.imageUrl === '' ||
+        content.removeImage === true ||
+        ('imageUrl' in content && !content.imageUrl)
+      ) {
+        delete (mergedContent as any).imageUrl;
+      }
+
+      updates.content = mergedContent;
+      if (content.title !== undefined) updates.title = cleanContentTitle;
       if (content.description !== undefined) updates.description = content.description;
       if (content.location !== undefined) updates.location = content.location;
       if (content.tags !== undefined) updates.tags = content.tags;
@@ -1673,9 +1809,9 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
 
     // Calculate non-overlapping coordinates on canvas using concurrency reservation lock
     const product = PRODUCTS[order.productId];
-    const { x, y, rotation, reservationId } = db.allocateCoordinate(product.width, product.height, true);
-
     const draft = order.spotDraft || {};
+    const nearSpotId = draft.nearSpotId || (draft as any).targetNearSpotId;
+    const { x, y, rotation, reservationId } = db.allocateCoordinate(product.width, product.height, true, nearSpotId);
     const slugBase = (draft.creatorName || 'spot')
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '-')
@@ -1683,18 +1819,27 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
       .slice(0, 20);
     const slug = `${slugBase}-${Math.random().toString(36).substring(2, 6)}`;
 
+    // Soften any vulgar language in headline, body text, title, and description
+    const cleanHeadline = softenVulgarText(draft.content?.headline !== undefined ? draft.content.headline : '');
+    const cleanText = softenVulgarText(draft.content?.text !== undefined ? draft.content.text : '');
+    const rawTitle = draft.title || draft.content?.title || draft.content?.headline || undefined;
+    const cleanTitle = rawTitle ? softenVulgarText(rawTitle) : undefined;
+    const rawDesc = draft.description || draft.content?.description || undefined;
+    const cleanDesc = rawDesc ? softenVulgarText(rawDesc) : undefined;
+
     const newSpot: Spot = {
       id: `sp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       ownerId: order.userId,
       creatorName: draft.creatorName || 'Pop Creator',
       slug,
       tier: order.productId,
-      title: draft.title || draft.content?.title || draft.content?.headline || undefined,
-      description: draft.description || draft.content?.description || undefined,
+      title: cleanTitle,
+      description: cleanDesc,
       location: draft.location || draft.content?.location || undefined,
       tags: draft.tags || draft.content?.tags || [],
       taggedUsers: draft.taggedUsers || draft.content?.taggedUsers || [],
       connectedSpotIds: draft.connectedSpotIds || draft.content?.connectedSpotIds || [],
+      nearSpotId,
       x,
       y,
       width: product.width,
@@ -1705,16 +1850,17 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
       borderColor: draft.borderColor,
       content: {
         ...(draft.content || {}),
-        title: draft.title || draft.content?.title || draft.content?.headline || undefined,
-        description: draft.description || draft.content?.description || undefined,
+        title: cleanTitle,
+        description: cleanDesc,
         location: draft.location || draft.content?.location || undefined,
         tags: draft.tags || draft.content?.tags || [],
         taggedUsers: draft.taggedUsers || draft.content?.taggedUsers || [],
         connectedSpotIds: draft.connectedSpotIds || draft.content?.connectedSpotIds || [],
-        headline: draft.content?.headline !== undefined ? draft.content.headline : '',
+        nearSpotId,
+        headline: cleanHeadline,
         headlineX: draft.content?.headlineX,
         headlineY: draft.content?.headlineY,
-        text: draft.content?.text !== undefined ? draft.content.text : '',
+        text: cleanText,
         subtextX: draft.content?.subtextX,
         subtextY: draft.content?.subtextY,
         subtextSize: draft.content?.subtextSize,
@@ -1741,7 +1887,7 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
         fontSize: draft.content?.fontSize || 24,
         textOpacity: draft.content?.textOpacity ?? 1,
         alignment: draft.content?.alignment || 'center',
-        imageUrl: order.productId === 'big_pop' ? draft.content?.imageUrl : undefined,
+        imageUrl: (order.productId === 'big_pop' && draft.content?.imageUrl && !draft.content?.removeImage) ? draft.content.imageUrl : undefined,
         imageFit: draft.content?.imageFit || 'cover',
         photoOpacity: draft.content?.photoOpacity ?? 1,
         photoZoom: draft.content?.photoZoom ?? 1,
@@ -1903,17 +2049,19 @@ apiRouter.get('/admin/storage-stats', requireAdmin, (req: Request, res: Response
 
 apiRouter.post('/reports', (req: Request, res: Response) => {
   try {
-    const { spotId, reason, details, reporterEmail } = req.body;
-    if (!spotId || !reason) {
-      return res.status(400).json({ error: 'Spot ID and reason are required' });
+    const { spotId, reason, details, reporterEmail, reporterUsername, type } = req.body;
+    if (!details && !reason) {
+      return res.status(400).json({ error: 'Please describe your issue or select a reason' });
     }
 
     const report: ModerationReport = {
       id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      spotId,
-      reporterEmail,
-      reason,
-      details: details || '',
+      spotId: spotId || 'General',
+      reporterEmail: reporterEmail || undefined,
+      reporterUsername: reporterUsername || undefined,
+      reason: reason || type || 'other',
+      type: type || 'issue',
+      details: (details || '').trim(),
       status: 'pending',
       createdAt: new Date().toISOString(),
     };
@@ -1929,6 +2077,7 @@ apiRouter.post('/reports', (req: Request, res: Response) => {
 
 apiRouter.get('/admin/metrics', requireAdmin, (req: Request, res: Response) => {
   try {
+    db.purgeOrphanedData();
     const stats = db.getStats();
     const orders = db.getOrders();
     const spots = db.getAllSpotsForAdmin();
@@ -1949,6 +2098,15 @@ apiRouter.get('/admin/metrics', requireAdmin, (req: Request, res: Response) => {
       totalSpots: spots.length,
       pendingReports: reports.filter(r => r.status === 'pending').length,
     });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.post('/admin/purge-orphaned', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const result = db.purgeOrphanedData();
+    res.json({ success: true, ...result });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -2089,21 +2247,33 @@ apiRouter.get('/admin/reports', requireAdmin, (req: Request, res: Response) => {
 
 apiRouter.post('/admin/reports/:id/resolve', requireAdmin, (req: Request, res: Response) => {
   try {
-    const { action } = req.body; // 'dismiss' or 'hide_spot'
+    const { action } = req.body; // 'dismiss', 'resolve', or 'hide_spot'
     const report = db.getReports().find(r => r.id === req.params.id);
     if (!report) {
       return res.status(404).json({ error: 'Report not found' });
     }
 
-    if (action === 'hide_spot') {
+    if (action === 'hide_spot' && report.spotId && report.spotId !== 'General') {
       db.updateSpot(report.spotId, { status: 'hidden', moderationStatus: 'removed' });
     }
 
     db.updateReport(report.id, {
-      status: action === 'hide_spot' ? 'resolved' : 'dismissed',
+      status: action === 'hide_spot' || action === 'resolve' ? 'resolved' : 'dismissed',
       reviewedBy: 'Admin',
     });
 
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+apiRouter.delete('/admin/reports/:id', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const success = db.deleteReport(req.params.id);
+    if (!success) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

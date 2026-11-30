@@ -50,9 +50,11 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* PWA 1-Tap Install Button */}
-            <PWAInstallButton />
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
+            {/* PWA 1-Tap Install Button - Hidden on mobile screens to preserve uncluttered navbar */}
+            <div className="hidden md:flex items-center">
+              <PWAInstallButton />
+            </div>
 
             {/* Search Trigger */}
             <button
@@ -64,59 +66,75 @@ export const Header: React.FC<HeaderProps> = ({
               <AppIcon name="search" size={20} />
             </button>
 
-            {/* Dedicated Friends Trigger */}
-            <button
-              onClick={onOpenFriends}
-              className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
-              title="Friends & Connections"
-              aria-label="Friends"
-            >
-              <AppIcon name="friends" size={20} />
-              {pendingRequestsCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#00F0FF] text-black text-[9px] font-black flex items-center justify-center animate-pulse shadow-sm">
-                  {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
-                </span>
-              )}
-            </button>
+            {/* Authenticated User Controls: Friends, Notifications, Account & Admin */}
+            {currentUser ? (
+              <>
+                {/* Dedicated Friends Trigger */}
+                <button
+                  onClick={onOpenFriends}
+                  className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                  title="Friends & Connections"
+                  aria-label="Friends"
+                >
+                  <AppIcon name="friends" size={20} />
+                  {pendingRequestsCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#00F0FF] text-black text-[9px] font-black flex items-center justify-center animate-pulse shadow-sm">
+                      {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
+                    </span>
+                  )}
+                </button>
 
-            {/* Activity Bell Trigger */}
-            <button
-              onClick={onOpenActivity}
-              className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
-              title="Live Canvas Activity"
-              aria-label="Activity Feed"
-            >
-              <AppIcon name="bell" size={20} />
-              {/* Unread pink indicator badge */}
-              {unreadActivityCount > 0 ? (
-                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#FF2E93] ring-2 ring-[#090A0F] text-[9px] font-bold text-white flex items-center justify-center animate-pulse">
-                  {unreadActivityCount > 9 ? '9+' : unreadActivityCount}
-                </span>
-              ) : null}
-            </button>
+                {/* Notifications & Activity Bell Trigger */}
+                <button
+                  onClick={onOpenActivity}
+                  className="relative w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all cursor-pointer"
+                  title="Notifications & Activity"
+                  aria-label="Activity Feed"
+                >
+                  <AppIcon name="bell" size={20} />
+                  {/* Unread pink indicator badge */}
+                  {unreadActivityCount > 0 ? (
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#FF2E93] ring-2 ring-[#090A0F] text-[9px] font-bold text-white flex items-center justify-center animate-pulse">
+                      {unreadActivityCount > 9 ? '9+' : unreadActivityCount}
+                    </span>
+                  ) : null}
+                </button>
 
-            {/* User Account / Login */}
-            <button
-              onClick={onOpenAccount}
-              className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all overflow-hidden cursor-pointer"
-              title={currentUser ? currentUser.displayName : 'Sign In'}
-              aria-label="Account"
-            >
-              {currentUser?.avatarUrl ? (
-                <img src={currentUser.avatarUrl} alt={currentUser.displayName} className="w-full h-full object-cover" />
-              ) : (
-                <AppIcon name="user" size={20} />
-              )}
-            </button>
+                {/* User Account */}
+                <button
+                  onClick={onOpenAccount}
+                  className="w-11 h-11 rounded-full bg-white/5 hover:bg-white/10 active:scale-95 border border-white/10 text-slate-200 hover:text-white flex items-center justify-center transition-all overflow-hidden cursor-pointer"
+                  title={currentUser.displayName}
+                  aria-label="Account"
+                >
+                  {currentUser?.avatarUrl ? (
+                    <img src={currentUser.avatarUrl} alt={currentUser.displayName} className="w-full h-full object-cover" />
+                  ) : (
+                    <AppIcon name="user" size={20} />
+                  )}
+                </button>
 
-            {/* Admin shortcut if logged in as admin */}
-            {currentUser?.role === 'admin' && (
+                {/* Admin shortcut if logged in as admin */}
+                {currentUser?.role === 'admin' && (
+                  <button
+                    onClick={onOpenAdmin}
+                    className="min-h-11 px-3 py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center gap-1.5 justify-center cursor-pointer"
+                  >
+                    <AppIcon name="shield" size={14} />
+                    <span>Admin</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              /* Guest Visitor: Show clean Sign In button instead of Friends / Bell / My Account */
               <button
-                onClick={onOpenAdmin}
-                className="min-h-11 px-3 py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center gap-1.5 justify-center cursor-pointer"
+                onClick={onOpenAccount}
+                className="h-10 px-4 rounded-full bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF007F] hover:to-purple-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-pink-500/25 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                title="Sign in or create an account"
+                aria-label="Sign In"
               >
-                <AppIcon name="shield" size={14} />
-                <span>Admin</span>
+                <AppIcon name="log-in" size={16} />
+                <span>Sign In</span>
               </button>
             )}
           </div>

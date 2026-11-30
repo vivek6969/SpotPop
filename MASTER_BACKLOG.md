@@ -7,6 +7,94 @@ This backlog is maintained autonomously by the **CTO / Main Orchestrator**. Task
 
 ## Sprints & Milestone Tasks
 
+### [TASK-UI-008]: Studio Top Header Layout, Tier Switcher Wrapping & Tooling Ergonomics
+- **Priority**: P1 (Mobile & Desktop Studio Ergonomics)
+- **Assigned Agent**: ui-ux-engineer & senior-engineer
+- **Description**: Fix visual collisions and wrapping issues in `CreateSpotModal` header:
+  1. Add `whitespace-nowrap` to tier switcher buttons (`Mini ₹29` and `Big ₹99`) to prevent accidental 2-line vertical wrapping that inflated header height.
+  2. Unify undo and redo buttons into a cohesive, balanced toolset pill (`rounded-xl p-0.5 bg-white/5 border border-white/10`) with a subtle divider, eliminating bare floating circles.
+  3. Ensure proportional heights and clean horizontal spacing between close button, switcher, tools, and the Claim CTA button across mobile and desktop viewports.
+  4. Ensure neighbor placement chip hides cleanly on narrow screens to prevent horizontal header squishing.
+- **Status**: Completed
+- **Test Evidence**: Passed `npm test` (191/191 tests passing across 30 suites) and `npx tsc --noEmit` (0 errors).
+- **Review Result**: Verified and signed off by CTO.
+
+---
+
+### [TASK-SEED-001]: High-Density GIF Pops Seeding (GIF 1 through GIF 1000)
+- **Priority**: P1 (Scale, Visual Diversity & Performance Stress)
+- **Assigned Agent**: senior-engineer
+- **Description**: Seed 1,000 animated image pops with continuous sequential placeholders `https://placehold.co/300x200.gif?text=GIF+1` through `https://placehold.co/300x200.gif?text=GIF+1000`. Randomly and evenly distribute ownership across the 5 test accounts (`user1` to `user5`). Position across the spatial canvas using 2D Poisson-scatter rejection preventing overlap, with randomized shapes, frames, and natural micro-rotations.
+- **Status**: Completed
+- **Test Evidence**: 1,000 spots generated and verified live; live server running with 1,107 total spots; all 187 regression tests passing across 29 suites; zero viewport frame-rate drops.
+- **Review Result**: Verified by CTO.
+
+---
+
+### [TASK-MOD-001]: Vulgarity Reduction, Soft-Masking & Friendly Warnings Protocol
+- **Priority**: P0 (Content Decency & Non-Intrusive Moderation)
+- **Assigned Agent**: senior-engineer & ui-ux-engineer
+- **Description**: Reduce vulgar and abusive language across Text (headlines, body, descriptions), Sketches, Comments, and Profiles without hard-blocking users:
+  1. Author shared `vulgarityFilter` engine supporting English profanity, leetspeak variations, slurs, and multi-lingual expressions with false-positive immunity (preserving words like `classic`, `assistant`, `grass`).
+  2. Implement casing-preserved soft masking (e.g. `fuck` -> `f**k`, `shit` -> `s**t`, `bitch` -> `b***h`, `asshole` -> `a*****e`).
+  3. Non-blocking soft warnings in Text Studio, Draw Studio, Comments (`SpotDetailModal`, `PopReelsModal`), and Creator Profile editing.
+  4. Backend automatic softening on comments, spot creation, spot updates, and profile updates.
+- **Status**: Completed
+- **Test Evidence**: Passed `tests/vulgarity-reduction-and-warnings.test.ts` (4/4 tests) and full repository regression suite `npm test` (187/187 tests passing across 29 suites).
+- **Review Result**: Verified and signed off by CTO.
+
+---
+
+### [TASK-USER-001]: Comprehensive User Lifecycle, Session, Account, Tags, Description, Location & Universal Search Protocol
+- **Priority**: P0 (User Identity, Discovery & Social Graph)
+- **Assigned Agent**: senior-engineer & qa-engineer
+- **Description**: Exhaustively audit and test every aspect of user identity, session lifecycle, account customization, metadata tagging, and universal discovery:
+  1. Instant test user login (`user1` through `user5`) with token issuance and session persistence.
+  2. Standard user registration and email/password login authentication.
+  3. Session authentication (`GET /api/auth/me`), invalid token rejection, and client logout.
+  4. Profile editing (`PUT /api/creators/me`) for display name, bio, category, website, and Instagram username constraints.
+  5. Account privacy toggle (`isPrivate`), follow requests, accept/decline workflows, and strict self-follow elimination.
+  6. Pop metadata creation with tags (`#`), descriptions, geographic locations, and user `@mentions`.
+  7. Universal search (`/api/search`) filtering by tags, description keywords, locations, creators, and tagged users.
+  8. Auto-suggestions engine (`/api/suggestions`) responding to `@` handles, `#` hashtags, and location queries.
+  9. Public creator profile view (`/api/creators/:username`) and aggregated stats.
+  10. Account deletion (`DELETE /api/users/me`) with full cascade cleanup of owned spots, comments, and activities.
+- **Status**: Completed
+- **Test Evidence**: Passed `tests/user-account-session-search.test.ts` (9/9 tests) and full repository regression suite `npm test` (183/183 tests passing across 28 suites).
+- **Review Result**: Verified and signed off by CTO.
+
+---
+
+### [TASK-CREAT-001]: Comprehensive Pop Creation Feature Audit & Studio Suite
+- **Priority**: P0 (Core Revenue & Creative Functionality)
+- **Assigned Agent**: senior-engineer & qa-engineer
+- **Description**: Exhaustively audit and test every Pop creation studio: Mini Pop vs Big Pop tier invariants, sticky & polaroid styling, text typography, photo crop/zoom/offsets, filter adjustments, stickers (up to 12 for Mini, 24 for Big), digital ink drawing (solid pencil opacity), voice audio notes (15s / 500 KB limits), multi-layer composite, space-available nearby placement, chained connected pops, and non-destructive edit mode.
+- **Status**: Completed
+- **Test Evidence**: Passed `tests/all-pop-creation-features.test.ts` (7/7 tests passing) and full regression suite `npm test` (174/174 tests passing across 27 suites).
+- **Review Result**: Verified and signed off by CTO.
+
+---
+
+### [TASK-CANV-005]: Space-Available Nearby Pop Placement with Automatic Fallback
+- **Priority**: P0 (Spatial Placement & UX Contract)
+- **Assigned Agent**: senior-engineer
+- **Description**: When claiming a spot next to a creator, only place it in that area if space is available without overlapping; otherwise fallback to default canvas allocation.
+- **Status**: Completed
+- **Test Evidence**: Passed `tests/nearby-placement-availability.test.ts` (2/2) and full test suite (164/164).
+- **Review Result**: Verified by CTO.
+
+---
+
+### [TASK-SOC-004]: Complete Self-Follow Elimination Across Codebase
+- **Priority**: P0 (Social Graph Integrity)
+- **Assigned Agent**: senior-engineer & ui-ux-engineer
+- **Description**: Prevent users from seeing `+ Follow` buttons for themselves on comments, reels, spots, or appearing in their own discover/search suggestions.
+- **Status**: Completed
+- **Test Evidence**: Passed `tests/self-follow-prevention.test.ts` (3/3) and full test suite (162/162).
+- **Review Result**: Verified by CTO.
+
+---
+
 ### [TASK-001]: Autonomous Six-Agent Engineering Architecture
 - **Priority**: P0 (Foundational Infrastructure)
 - **Assigned Agent**: senior-engineer
@@ -721,4 +809,144 @@ This backlog is maintained autonomously by the **CTO / Main Orchestrator**. Task
      - Bottom-right corner ambient neon purple wave graphics.
 - **Status**: Completed
 - **Test Evidence**: 137/137 automated tests passing across 22 suites, 0 TypeScript compilation errors (`npx tsc --noEmit`), clean production build in 1.13s with automatic code splitting (`FriendsOnlyLockedCard-Ha3nFwRh.js`).
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-049]: Help & Issue Reporting System with Admin Visibility
+- **Priority**: P1 (User Support, Retention & Platform Trust)
+- **Assigned Agent**: senior-engineer & qa-engineer
+- **Description**: Add full user-facing Help & Issue reporting capabilities and complete Admin Panel visibility:
+  1. **User-Facing Help & Issue Report Modal (`HelpReportModal.tsx`)**:
+     - Categories: `Bug / Problem`, `Help & Support`, `Report Content`, `Payment / Account`, `Other / Feedback`.
+     - Multi-line textarea for user to describe their issue.
+     - Auto-populated or manual contact email and username.
+     - Optional spot ID or defaults to General issue.
+     - Success feedback confirmation with ticket reference ID.
+  2. **Multi-Point Entry Triggers**:
+     - Floating canvas HUD button (flag icon) in top-right controls alongside zoom & map.
+     - Direct button in `UserAccountModal.tsx` ("Need Help or Found an Issue? Report Issue →").
+     - Bottom footer link ("Help & Report") alongside Terms, Privacy, Refunds, and Content Policy.
+  3. **Backend & Database Infrastructure**:
+     - `POST /api/reports`: accepts general issue reporting without requiring `spotId` (`spotId || 'General'`).
+     - `POST /api/admin/reports/:id/resolve`: supports `action === 'resolve'` (marking ticket status `resolved`).
+     - `DELETE /api/admin/reports/:id`: admin ticket deletion.
+     - `server/database.ts`: updated `addReport`, `updateReport`, `deleteReport` with defensive null-checks.
+  4. **Admin Panel Reports Tab (`AdminPanelModal.tsx`)**:
+     - Real-time search filter by ticket ID, user issue details, category, reporter username/email, or spot ID.
+     - Status filters with counts (`All`, `Pending`, `Resolved`, `Dismissed`).
+     - Category badges (`bug`, `help`, `inappropriate`, `payment`, `other`).
+     - Target badge: `🌐 Platform / General` or Spot ID with `View Spot` canvas navigation.
+     - Reporter info: `@username` with direct `mailto:` link.
+     - Admin actions: `✓ Resolve`, `Hide Spot`, `Dismiss`, and `Delete Ticket`.
+- **Status**: Completed
+- **Test Evidence**: 142/142 tests passing across 22 suites (including new `tests/help-report-system.test.ts`), 0 TypeScript errors (`npx tsc --noEmit`), clean production build in 1.25s (`HelpReportModal-hhgs7Sy5.js`).
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-050]: 5 Instant Test User Accounts (user1 - user5) & 1-Click Login
+- **Priority**: P1 (Developer & QA Velocity, Multi-User Interaction Testing)
+- **Assigned Agent**: senior-engineer & qa-engineer
+- **Description**: Add 5 permanent test user accounts (`user1`, `user2`, `user3`, `user4`, `user5`) with 1-click instant login:
+  1. **User Profiles Seeded in Database**:
+     - `user1` (`usr_user1` / `user1@spotpop.in` / "User 1" / Explorer)
+     - `user2` (`usr_user2` / `user2@spotpop.in` / "User 2" / Creator)
+     - `user3` (`usr_user3` / `user3@spotpop.in` / "User 3" / Curator)
+     - `user4` (`usr_user4` / `user4@spotpop.in` / "User 4" / Collector)
+     - `user5` (`usr_user5` / `user5@spotpop.in` / "User 5" / Designer)
+  2. **Dedicated Backend API Endpoint**:
+     - `POST /api/auth/instant-login`: Accepts `{ username }`, instantly returns valid user profile and cryptographically generated session token without requiring manual password entry.
+     - `POST /api/auth/login`: Also updated to seamlessly support passwordless or test-password (`test123` / `demo123`) authentication for test accounts.
+  3. **UI Integration**:
+     - **Sign-In View**: Prominent "⚡ Instant Test Login (1-Click)" section with 5 dedicated user chips (`user1` through `user5`).
+     - **Logged-In View**: "🔄 Switch Test Account" switcher allowing instant 1-click switching between test users without manually logging out.
+- **Status**: Completed
+- **Test Evidence**: 146/146 automated tests passing across 22 suites (including new `tests/instant-test-users.test.ts`), 0 TypeScript errors (`npx tsc --noEmit`), clean production build in 1.26s.
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-051]: Live Activity Modal Mobile Layout & Text Truncation Polish
+- **Priority**: P1 (Mobile UX & Visual Consistency)
+- **Assigned Agent**: ui-ux-engineer & senior-engineer
+- **Description**: Refined the Live Activity drawer UI for mobile devices to match the reference mockup:
+  1. **Eliminated Harsh Text Truncation**: Replaced single-line `truncate` with `break-words leading-snug`, allowing multi-word notification descriptions (e.g. "riya's spot received some love! ❤️", "riya claimed a Mini Pop on SpotPop!") to wrap naturally to two lines instead of cutting off into "some lo...".
+  2. **Mobile Header Ergonomics**: Prevented "Live Activity" and "20 new" badge from wrapping onto separate awkward lines on narrow viewports by optimizing flex spacing, compacting padding to `px-4 py-3 sm:px-5 sm:py-4`, and adding `whitespace-nowrap`.
+  3. **Floating Accent Indicator Pills**: Replaced rigid top-to-bottom `self-stretch` bars with floating rounded vertical accent pills (`w-1 h-6 sm:h-7 rounded-full my-auto`) tailored per event tier (pink for Big Pop, cyan for Mini Pop, amber for shares, purple for follow requests).
+  4. **Dynamic Neon Glowing Card Borders**: Added category-specific borders (`border-pink-500/35`, `border-cyan-500/35`, `border-purple-500/35`, `border-amber-500/35`) with subtle colored glow shadows.
+  5. **12-Hour Time & Date Formatting**: Updated timestamp formatting to `02:33 PM • Nov 30` adhering to the reference design.
+- **Status**: Completed
+- **Test Evidence**: 146/146 automated tests passing across 22 suites, 0 TypeScript errors (`npx tsc --noEmit`), clean production build in 1.32s (`ActivityDrawer-BXjKS7Qm.js`).
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-052]: Personalized Activity Feed, @Mention Alerts & Instant Login Hardening
+- **Priority**: P0 (Product Relevance, Social Notification Integrity, Spam Elimination)
+- **Assigned Agent**: senior-engineer & product-manager & ui-ux-engineer
+- **Description**: Replaced noisy global canvas activity broadcast with a strictly personalized notification feed:
+  1. **Personalized Activity Filtering Engine (`server/database.ts`)**:
+     - `getPersonalizedActivity(viewer)`:
+       - Displays new Pop creations ONLY from creators the viewer follows or friends with (`followingUsernames` / `networkUsernames`).
+       - Displays explicit @mentions or tags of the current user (`@username` or `@displayname`) in pops, headlines, descriptions, and comments.
+       - Displays interactions directly on the viewer's own spots (likes, shares, comments).
+       - Displays follow events involving the viewer (follow requests received, follow requests accepted).
+       - Displays official system updates, milestones, and new feature announcements.
+       - Filters out repetitive stranger pop claims ("user1 claimed a Mini Pop", "riya claimed a Mini Pop") from random users.
+       - Unauthenticated guests receive curated platform milestones without stranger spam.
+  2. **Mention & Comment Activity Triggers**:
+     - Updated `addSpot` to automatically record tags and mentions in activity events.
+     - Updated `addComment` to trigger activity events for the spot owner and mentioned users.
+  3. **Backend API Scope Support (`server/api.ts`)**:
+     - `GET /api/activity`: Reads authenticated user, `x-username` header, or `username` query param.
+     - Supports `scope=all` parameter for explicit full canvas exploration.
+  4. **Activity Drawer UI Redesign (`ActivityDrawer.tsx`)**:
+     - Renamed drawer to "Notifications & Activity" with personalized status subtitle.
+     - Added quick filter tabs: "For You" (personalized), "Unread", and "Explore All" (canvas).
+     - Added clean empty states when caught up or when no notifications exist yet.
+  5. **Instant Test Login Robustness (`server/api.ts` & `UserAccountModal.tsx`)**:
+     - Guaranteed `POST /api/auth/instant-login` never fails with 404 by auto-provisioning test users if missing.
+     - Fixed `instantLogin` error handling to ensure seamless 1-click test user switching without "Instant test login failed" banners.
+- **Status**: Completed
+- **Test Evidence**: 154/154 automated tests passing across 22 suites (including new `tests/personalized-activity-filter.test.ts`), 0 TypeScript errors (`npx tsc --noEmit`), dev server verified with live curl requests.
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-053]: Hide Friends, Notification Bell & Account Circles When Logged Out
+- **Priority**: P1 (Guest UX, Visual Clutter Elimination)
+- **Assigned Agent**: ui-ux-engineer & senior-engineer
+- **Description**: Cleaned up the top navigation bar and bottom dock for unauthenticated guest visitors:
+  1. **Top Header (`Header.tsx`)**:
+     - When `!currentUser`: completely hidden the Friends trigger button, the Notification bell button with unread count badge, and the generic circular Account icon.
+     - Displayed a single, clean, prominent `[ ➔ Sign In ]` gradient pill button next to the Search trigger.
+     - When `currentUser` is logged in: displays all social controls (Search, Friends with request badges, Notifications bell with unread badge, User Avatar, and Admin button if admin).
+  2. **Bottom Floating Dock (`BottomDock.tsx`)**:
+     - When `!currentUser`: Friends tab is hidden to prevent guest confusion.
+     - Profile tab is replaced with a clean `Sign In` pill button.
+  3. **AppIcon System (`AppIcon.tsx`)**:
+     - Added `login` / `log-in` icon mapping (`LogIn` from `lucide-react`).
+- **Status**: Completed
+- **Test Evidence**: 154/154 automated tests passing across 22 suites, 0 TypeScript errors (`npx tsc --noEmit`), live HMR confirmed.
+- **Review Result**: Approved by CTO.
+
+---
+
+### [TASK-054]: User-Isolated Social Like States Across Account Switching
+- **Priority**: P1 (Multi-User Social State Integrity & Account Isolation)
+- **Assigned Agent**: senior-engineer & qa-engineer
+- **Description**: Fixed like state bleeding across different user sessions:
+  1. **User-Scoped Local Storage**:
+     - Scoped like persistence keys to `spotpop_liked_spots_${user.id || user.username}` in `SpotDetailModal.tsx` and `PopReelsModal.tsx`.
+     - When logging out or switching users, previously liked spots from another account are never applied to the active user.
+  2. **Reactive User-Switch Synchronization**:
+     - Added `useEffect` hooks in `SpotDetailModal.tsx` and `PopReelsModal.tsx` listening to `[currentUser?.id, currentUser?.username, spot.id]`.
+     - When switching users, the active like heart button instantly re-evaluates and switches to unselected if the new user has not liked that pop.
+  3. **Backend User Identity Tracking**:
+     - Added `likedUserIds?: string[]` to `Spot` interface.
+     - Updated `server/database.ts` `toggleSpotLike(id, increment, userKey)` to record unique liking user IDs, eliminating duplicate counts and tracking who liked each spot.
+     - Updated `POST /spots/:id/like` in `server/api.ts` to attribute likes to the active session.
+- **Status**: Completed
+- **Test Evidence**: 159/159 automated tests passing across 22 suites (including new `tests/user-isolated-likes.test.ts`), 0 TypeScript errors (`npx tsc --noEmit`), dev server live tested.
 - **Review Result**: Approved by CTO.

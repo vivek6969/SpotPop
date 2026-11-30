@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { PlanDraft } from './types';
 import { PhotoAdjustments, ProductTier } from '../../../types';
 import { checkImageSafety } from '../../../services/nsfwSafety';
@@ -313,9 +313,9 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
             {/* Aspect Ratio Presets */}
             <div>
               <span className="text-[11px] font-bold text-slate-400 block mb-1.5">Crop Frame Shape</span>
-              <div className="grid grid-cols-6 gap-1.5">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                 {[
-                 { id: 'free', label: 'Default', Icon: LayoutTemplate },
+                  { id: 'free', label: 'Default', Icon: LayoutTemplate },
                   { id: 'full', label: 'Full Frame', Icon: Maximize2 },
                   { id: '1:1', label: '1:1 Square', Icon: Square },
                   { id: '4:5', label: '4:5 Portrait', Icon: Smartphone },
@@ -326,14 +326,14 @@ export const PhotoCropTab: React.FC<PhotoCropTabProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => updatePhotoAdjustments({ aspectRatio: preset.id as any })}
-                    className={`py-1.5 px-0.5 rounded-lg border text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                    className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer shrink-0 active:scale-95 ${
                       currentRatio === preset.id
-                        ? 'border-[#FF2E93] bg-[#FF2E93]/25 text-white shadow-sm'
+                        ? 'border-[#FF2E93] bg-[#FF2E93]/20 text-white shadow-sm shadow-pink-500/10'
                         : 'border-white/10 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
                     }`}
                   >
-                    <preset.Icon size={14} strokeWidth={1.75} />
-                    <span className="truncate whitespace-nowrap">{preset.label}</span>
+                    <preset.Icon size={14} strokeWidth={1.75} className={currentRatio === preset.id ? 'text-[#FF2E93]' : 'text-slate-400'} />
+                    <span className="whitespace-nowrap">{preset.label}</span>
                   </button>
                 ))}
               </div>

@@ -618,6 +618,74 @@ for (let i = 0; i < 45; i++) {
   });
 }
 
+export const TEST_USERS: User[] = [
+  {
+    id: 'usr_user1',
+    email: 'user1@spotpop.in',
+    username: 'user1',
+    displayName: 'User 1',
+    avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
+    role: 'user',
+    bio: 'Test Account 1 • SpotPop Beta Explorer',
+    createdAt: '2026-11-30T10:00:00.000Z',
+    ownedSpotIds: [],
+    followersCount: 0,
+    followingCount: 0,
+  },
+  {
+    id: 'usr_user2',
+    email: 'user2@spotpop.in',
+    username: 'user2',
+    displayName: 'User 2',
+    avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
+    role: 'user',
+    bio: 'Test Account 2 • Digital Art & Vibes',
+    createdAt: '2026-11-30T10:00:00.000Z',
+    ownedSpotIds: [],
+    followersCount: 0,
+    followingCount: 0,
+  },
+  {
+    id: 'usr_user3',
+    email: 'user3@spotpop.in',
+    username: 'user3',
+    displayName: 'User 3',
+    avatarUrl: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80',
+    role: 'user',
+    bio: 'Test Account 3 • Music & Beats Curator',
+    createdAt: '2026-11-30T10:00:00.000Z',
+    ownedSpotIds: [],
+    followersCount: 0,
+    followingCount: 0,
+  },
+  {
+    id: 'usr_user4',
+    email: 'user4@spotpop.in',
+    username: 'user4',
+    displayName: 'User 4',
+    avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80',
+    role: 'user',
+    bio: 'Test Account 4 • Polaroid Collector',
+    createdAt: '2026-11-30T10:00:00.000Z',
+    ownedSpotIds: [],
+    followersCount: 0,
+    followingCount: 0,
+  },
+  {
+    id: 'usr_user5',
+    email: 'user5@spotpop.in',
+    username: 'user5',
+    displayName: 'User 5',
+    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+    role: 'user',
+    bio: 'Test Account 5 • Neon Canvas Specialist',
+    createdAt: '2026-11-30T10:00:00.000Z',
+    ownedSpotIds: [],
+    followersCount: 0,
+    followingCount: 0,
+  },
+];
+
 const INITIAL_USERS: User[] = [
   {
     id: 'usr_admin',
@@ -648,6 +716,7 @@ const INITIAL_USERS: User[] = [
     createdAt: '2026-11-02T14:00:00.000Z',
     ownedSpotIds: ['sp_riya_kabir'],
   },
+  ...TEST_USERS,
 ];
 
 const INITIAL_ACTIVITY: ActivityEvent[] = [
@@ -700,6 +769,7 @@ class Database {
     this.isPersistent = isPersistent;
     this.data = this.load();
     this.rebuildSpatialIndex();
+    this.purgeOrphanedData();
   }
 
   private rebuildSpatialIndex() {
@@ -756,6 +826,22 @@ class Database {
           }
         }
 
+        // Ensure 5 instant test login users (user1 .. user5) exist in database
+        for (const testUser of TEST_USERS) {
+          const existing = parsed.users.find((u: any) =>
+            u.id?.toLowerCase() === testUser.id.toLowerCase() ||
+            u.username?.toLowerCase() === testUser.username.toLowerCase() ||
+            u.email?.toLowerCase() === testUser.email.toLowerCase()
+          );
+          if (!existing) {
+            parsed.users.push({
+              ...testUser,
+              // Pre-hashed for 'test123'
+              passwordHash: '3aa7972cdb77677f5eaf26588b346723:54eca5d2ec65959c89df656e46fd6b53011a9b445ae1c07eacc1074d4e772e71d3d2f58fb937451862de9cfb616cf0cf323f7a88d8bbb6ecf3dcce31c1afed45',
+            });
+          }
+        }
+
         return parsed;
       }
     } catch (e) {
@@ -807,15 +893,30 @@ class Database {
       const payload = JSON.stringify(data || this.data, null, 2);
       const tmpFile = `${DB_FILE}.tmp.${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       fs.writeFileSync(tmpFile, payload, 'utf-8');
-      try {
-        fs.renameSync(tmpFile, DB_FILE);
-      } catch (renameErr: any) {
-        // Resilient fallback for Windows EPERM / EBUSY file-lock contention
-        if (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY') {
-          fs.copyFileSync(tmpFile, DB_FILE);
-          try { fs.unlinkSync(tmpFile); } catch {}
-        } else {
-          throw renameErr;
+      let committed = false;
+      for (let attempt = 0; attempt < 5 && !committed; attempt++) {
+        try {
+          fs.renameSync(tmpFile, DB_FILE);
+          committed = true;
+        } catch (renameErr: any) {
+          // Resilient fallback for Windows EPERM / EBUSY file-lock contention
+          if (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY') {
+            try {
+              fs.copyFileSync(tmpFile, DB_FILE);
+              try { fs.unlinkSync(tmpFile); } catch {}
+              committed = true;
+            } catch (copyErr: any) {
+              if (attempt < 4) {
+                const sleepUntil = Date.now() + 15;
+                while (Date.now() < sleepUntil) { /* spin-wait for handle release */ }
+              } else {
+                try { fs.unlinkSync(tmpFile); } catch {}
+              }
+            }
+          } else {
+            try { fs.unlinkSync(tmpFile); } catch {}
+            throw renameErr;
+          }
         }
       }
     } catch (e) {
@@ -842,7 +943,7 @@ class Database {
 
       if (files.length > 7) {
         for (const file of files.slice(7)) {
-          try { fs.unlinkSync(file.path); } catch {}
+          try { fs.unlinkSync(file.path); } catch { }
         }
       }
       return backupPath;
@@ -931,8 +1032,12 @@ class Database {
           if (!rawViewer) {
             return { ...s, creatorName: resolvedCreator, isLocked: true };
           }
+          const viewerNorm = (viewerUsername || rawViewer).toLowerCase().replace(/[^a-z0-9]/g, '');
+          const creatorNorm = resolvedCreator.toLowerCase().replace(/[^a-z0-9]/g, '');
           const isOwner =
-            (s.ownerId && s.ownerId.toLowerCase() === viewerId) ||
+            (s.ownerId && viewerId && s.ownerId.toLowerCase() === viewerId) ||
+            (s.ownerId && viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`) ||
+            creatorNorm === viewerNorm ||
             resolvedCreator.toLowerCase() === viewerUsername ||
             resolvedCreator.toLowerCase() === viewerId;
           if (isOwner) return { ...s, creatorName: resolvedCreator, isLocked: false };
@@ -961,14 +1066,18 @@ class Database {
   addSpot(spot: Spot): Spot {
     this.data.spots.push(spot);
     this.spatialIndex.insert(spot);
-    // Add activity
+    // Add activity with mention detection
+    const mentions = ((spot.title || '') + ' ' + (spot.description || '')).match(/@[a-zA-Z0-9_]+/g) || [];
+    const tagged = (spot.taggedUsers || []).map(u => u.startsWith('@') ? u : `@${u}`);
+    const allTagged = Array.from(new Set([...mentions, ...tagged]));
+    const mentionTag = allTagged.length > 0 ? ` (tagging ${allTagged.slice(0, 3).join(', ')})` : '';
     this.addActivity({
       id: `act_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       type: 'claimed',
       spotId: spot.id,
       creatorName: spot.creatorName,
       tier: spot.tier,
-      message: `${spot.creatorName} claimed a ${spot.tier === 'big_pop' ? 'Big Pop' : 'Mini Pop'} on SpotPop!`,
+      message: `${spot.creatorName} claimed a ${spot.tier === 'big_pop' ? 'Big Pop' : 'Mini Pop'} on SpotPop!${mentionTag}`,
       timestamp: new Date().toISOString(),
     });
     this.save();
@@ -999,6 +1108,36 @@ class Database {
     this.data.spots = this.data.spots.filter(s => s.id !== id);
     if (this.data.spots.length !== initialLen) {
       this.spatialIndex.remove(id);
+
+      // 1. Cascade delete ALL comments on this spot
+      if (this.data.comments) {
+        this.data.comments = this.data.comments.filter(c => c.spotId !== id);
+      }
+
+      // 2. Cascade delete ALL activities related to this spot
+      if (this.data.activity) {
+        this.data.activity = this.data.activity.filter(a => a.spotId !== id);
+      }
+
+      // 3. Cascade delete ALL moderation reports on this spot
+      if (this.data.reports) {
+        this.data.reports = this.data.reports.filter(r => r.spotId !== id);
+      }
+
+      // 4. Clean up connectedSpotIds in other spots
+      for (const remainingSpot of this.data.spots) {
+        if (remainingSpot.connectedSpotIds && remainingSpot.connectedSpotIds.length > 0) {
+          remainingSpot.connectedSpotIds = remainingSpot.connectedSpotIds.filter(cid => cid !== id);
+        }
+      }
+
+      // 5. Clean up ownedSpotIds in all users
+      for (const user of this.data.users) {
+        if (user.ownedSpotIds && user.ownedSpotIds.length > 0) {
+          user.ownedSpotIds = user.ownedSpotIds.filter(sid => sid !== id);
+        }
+      }
+
       this.save();
       // Immediately purge deleted spot's media files from disk
       this.cleanupUnreferencedMedia();
@@ -1016,6 +1155,36 @@ class Database {
       for (const id of ids) {
         this.spatialIndex.remove(id);
       }
+
+      // 1. Cascade delete comments on these spots
+      if (this.data.comments) {
+        this.data.comments = this.data.comments.filter(c => !idsSet.has(c.spotId));
+      }
+
+      // 2. Cascade delete activities related to these spots
+      if (this.data.activity) {
+        this.data.activity = this.data.activity.filter(a => !a.spotId || !idsSet.has(a.spotId));
+      }
+
+      // 3. Cascade delete reports on these spots
+      if (this.data.reports) {
+        this.data.reports = this.data.reports.filter(r => !r.spotId || !idsSet.has(r.spotId));
+      }
+
+      // 4. Prune connectedSpotIds in remaining spots
+      for (const remainingSpot of this.data.spots) {
+        if (remainingSpot.connectedSpotIds && remainingSpot.connectedSpotIds.length > 0) {
+          remainingSpot.connectedSpotIds = remainingSpot.connectedSpotIds.filter(cid => !idsSet.has(cid));
+        }
+      }
+
+      // 5. Prune ownedSpotIds in users
+      for (const user of this.data.users) {
+        if (user.ownedSpotIds && user.ownedSpotIds.length > 0) {
+          user.ownedSpotIds = user.ownedSpotIds.filter(sid => !idsSet.has(sid));
+        }
+      }
+
       this.save();
       // Immediately purge deleted spots' media files from disk
       this.cleanupUnreferencedMedia();
@@ -1027,6 +1196,19 @@ class Database {
     const total = this.data.spots.length;
     this.data.spots = [];
     this.spatialIndex.clear();
+
+    // Cascade delete ALL comments, spot-related activities, reports, etc.
+    this.data.comments = [];
+    if (this.data.activity) {
+      this.data.activity = this.data.activity.filter(a => !a.spotId);
+    }
+    if (this.data.reports) {
+      this.data.reports = this.data.reports.filter(r => !r.spotId);
+    }
+    for (const user of this.data.users) {
+      user.ownedSpotIds = [];
+    }
+
     this.save();
     // Immediately purge all spot media from disk
     this.cleanupUnreferencedMedia();
@@ -1097,6 +1279,74 @@ class Database {
     };
   }
 
+  /**
+   * Comprehensive Integrity Sweep: Permanently purges all orphaned comments, activities,
+   * reports, connectedSpotIds, and ownedSpotIds referencing deleted spots or non-existent users.
+   */
+  purgeOrphanedData(): { purgedComments: number; purgedActivities: number; purgedReports: number } {
+    const validSpotIds = new Set(this.data.spots.map(s => s.id));
+    const validUserIds = new Set(this.data.users.map(u => u.id));
+    const validUsernames = new Set(this.data.users.map(u => (u.username || '').toLowerCase()));
+
+    // 1. Purge orphaned comments (spots that no longer exist)
+    const initialComments = (this.data.comments || []).length;
+    this.data.comments = (this.data.comments || []).filter(c => {
+      return Boolean(c.spotId && validSpotIds.has(c.spotId));
+    });
+    const purgedComments = initialComments - this.data.comments.length;
+
+    // 2. Purge orphaned activities (spots that no longer exist or deleted creators)
+    const initialActivities = (this.data.activity || []).length;
+    this.data.activity = (this.data.activity || []).filter(a => {
+      if (a.spotId && a.spotId !== 'network' && !validSpotIds.has(a.spotId)) return false;
+      if (a.creatorName && !validUsernames.has(a.creatorName.toLowerCase())) return false;
+      return true;
+    });
+    const purgedActivities = initialActivities - this.data.activity.length;
+
+    // 3. Purge orphaned reports (spots that no longer exist)
+    const initialReports = (this.data.reports || []).length;
+    this.data.reports = (this.data.reports || []).filter(r => {
+      if (r.spotId && r.spotId !== 'General' && !validSpotIds.has(r.spotId)) return false;
+      return true;
+    });
+    const purgedReports = initialReports - this.data.reports.length;
+
+    // 4. Prune connectedSpotIds in remaining spots and sync commentsCount
+    for (const spot of this.data.spots) {
+      if (spot.connectedSpotIds && spot.connectedSpotIds.length > 0) {
+        spot.connectedSpotIds = spot.connectedSpotIds.filter(cid => validSpotIds.has(cid));
+      }
+      const actualCount = this.data.comments.filter(c => c.spotId === spot.id).length;
+      spot.commentsCount = actualCount;
+    }
+
+    // 5. Prune ownedSpotIds in users
+    for (const user of this.data.users) {
+      if (user.ownedSpotIds && user.ownedSpotIds.length > 0) {
+        user.ownedSpotIds = user.ownedSpotIds.filter(sid => validSpotIds.has(sid));
+      }
+    }
+
+    // 6. Prune follows graph
+    if (this.data.follows) {
+      this.data.follows = this.data.follows.filter(
+        f => validUserIds.has(f.followerId) && validUserIds.has(f.followingId)
+      );
+    }
+    if ((this.data as any).followRequests) {
+      (this.data as any).followRequests = (this.data as any).followRequests.filter(
+        (r: any) => validUserIds.has(r.requesterId) && validUserIds.has(r.targetId)
+      );
+    }
+
+    if (purgedComments > 0 || purgedActivities > 0 || purgedReports > 0) {
+      this.save();
+    }
+
+    return { purgedComments, purgedActivities, purgedReports };
+  }
+
   queryViewport(minX: number, minY: number, maxX: number, maxY: number, limit: number = 2000, viewerIdOrName?: string): Spot[] {
     const rawSpots = this.spatialIndex.queryBBox(minX, minY, maxX, maxY, limit);
     const rawViewer = (viewerIdOrName || '').trim().toLowerCase();
@@ -1110,8 +1360,8 @@ class Database {
         if (s.visibility === 'private') {
           if (!rawViewer) return false;
           return (s.ownerId && s.ownerId.toLowerCase() === viewerId) ||
-                 s.creatorName.toLowerCase() === viewerUsername ||
-                 s.creatorName.toLowerCase() === viewerId;
+            s.creatorName.toLowerCase() === viewerUsername ||
+            s.creatorName.toLowerCase() === viewerId;
         }
 
         // If friends only, NEVER show when logged out!
@@ -1132,13 +1382,17 @@ class Database {
 
         if (s.visibility === 'friends_only' || isPrivateCreator) {
           if (!rawViewer) return { ...s, creatorName: resolvedCreator, isLocked: true };
-          const isOwner = (s.ownerId && s.ownerId.toLowerCase() === viewerId) ||
-                          resolvedCreator.toLowerCase() === viewerUsername ||
-                          resolvedCreator.toLowerCase() === viewerId;
+          const viewerNorm = (viewerUsername || rawViewer).toLowerCase().replace(/[^a-z0-9]/g, '');
+          const creatorNorm = resolvedCreator.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const isOwner = (s.ownerId && viewerId && s.ownerId.toLowerCase() === viewerId) ||
+            (s.ownerId && viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`) ||
+            creatorNorm === viewerNorm ||
+            resolvedCreator.toLowerCase() === viewerUsername ||
+            resolvedCreator.toLowerCase() === viewerId;
           if (isOwner) return { ...s, creatorName: resolvedCreator, isLocked: false };
           const isFollowing = this.isUserFollowing(viewerId, resolvedCreator) ||
-                              this.isUserFollowing(viewerUsername, resolvedCreator) ||
-                              (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
+            this.isUserFollowing(viewerUsername, resolvedCreator) ||
+            (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
           return { ...s, creatorName: resolvedCreator, isLocked: !isFollowing };
         }
         return { ...s, creatorName: resolvedCreator };
@@ -1180,11 +1434,29 @@ class Database {
     }
   }
 
-  toggleSpotLike(id: string, increment: boolean = true) {
+  toggleSpotLike(id: string, increment: boolean = true, userKey?: string) {
     const spot = this.data.spots.find(s => s.id === id);
     if (spot) {
+      spot.likedUserIds = spot.likedUserIds || [];
+      if (userKey) {
+        const cleanKey = userKey.trim().toLowerCase();
+        if (increment) {
+          if (!spot.likedUserIds.some(u => u.toLowerCase() === cleanKey)) {
+            spot.likedUserIds.push(userKey);
+          }
+        } else {
+          spot.likedUserIds = spot.likedUserIds.filter(u => u.toLowerCase() !== cleanKey);
+        }
+        spot.likesCount = spot.likedUserIds.length;
+      } else {
+        if (increment) {
+          spot.likesCount = (spot.likesCount || 0) + 1;
+        } else {
+          spot.likesCount = Math.max(0, (spot.likesCount || 1) - 1);
+        }
+      }
+
       if (increment) {
-        spot.likesCount = (spot.likesCount || 0) + 1;
         this.addActivity({
           id: `act_${Date.now()}`,
           type: 'liked',
@@ -1194,8 +1466,6 @@ class Database {
           message: `${spot.creatorName}'s spot received some love! ❤️`,
           timestamp: new Date().toISOString(),
         });
-      } else {
-        spot.likesCount = Math.max(0, (spot.likesCount || 1) - 1);
       }
       this.save();
       return spot;
@@ -1230,6 +1500,20 @@ class Database {
     const spot = this.data.spots.find(s => s.id === spotId);
     if (spot) {
       spot.commentsCount = (spot.commentsCount || 0) + 1;
+      const mentions = (comment.text.match(/@[a-zA-Z0-9_]+/g) || []).map(m => m.slice(1));
+      let mentionText = '';
+      if (mentions.length > 0) {
+        mentionText = ` (mentioning @${mentions.slice(0, 2).join(', @')})`;
+      }
+      this.addActivity({
+        id: `act_${Date.now()}`,
+        type: 'shared',
+        spotId: spot.id,
+        creatorName: comment.authorName,
+        tier: spot.tier,
+        message: `${comment.authorName} commented on ${spot.creatorName}'s pop${mentionText}: "${comment.text.length > 45 ? comment.text.slice(0, 45) + '...' : comment.text}"`,
+        timestamp: new Date().toISOString(),
+      });
     }
     this.save();
     return comment;
@@ -1258,7 +1542,8 @@ class Database {
   }
 
   getAllComments(): (Comment & { spotTitle?: string })[] {
-    const comments = this.data.comments || [];
+    const validSpotIds = new Set(this.data.spots.map(s => s.id));
+    const comments = (this.data.comments || []).filter(c => Boolean(c.spotId && validSpotIds.has(c.spotId)));
     const spotMap = new Map(this.data.spots.map(s => [s.id, s.content.headline || s.title || s.creatorName]));
     return comments.map(c => ({
       ...c,
@@ -1281,7 +1566,7 @@ class Database {
   }
 
   // Users
-  getSuggestions(query: string, type: string = 'all', limit: number = 8): {
+  getSuggestions(query: string, type: string = 'all', limit: number = 8, viewer?: string): {
     users: Array<{ id: string; username: string; displayName: string; avatarUrl?: string; isPrivate?: boolean; spotCount: number }>;
     hashtags: Array<{ tag: string; count: number }>;
     locations: Array<{ name: string; spotCount: number }>;
@@ -1307,10 +1592,33 @@ class Database {
         }
       }
 
+      const viewerRaw = (viewer || '').trim().toLowerCase().replace(/^@/, '');
+      const viewerUser = viewerRaw ? (this.getUserById(viewerRaw) || this.getUserByUsername(viewerRaw)) : null;
+      const viewerId = viewerUser ? viewerUser.id.toLowerCase() : (viewerRaw ? this.normalizeUserKey(viewerRaw).toLowerCase() : null);
+      const viewerUsername = viewerUser ? viewerUser.username.toLowerCase() : viewerRaw;
+      const viewerDisplayName = (viewerUser?.displayName || '').toLowerCase();
+
       matchingUsers = this.data.users
         .filter(u => {
+          const uId = u.id.toLowerCase();
+          const uUname = u.username.toLowerCase();
+          const uDname = (u.displayName || '').toLowerCase();
+
+          // Strictly filter out viewer from suggestions so user never sees themselves to follow
+          if (viewerRaw) {
+            if (
+              (viewerId && uId === viewerId) ||
+              (viewerUsername && uUname === viewerUsername) ||
+              (viewerDisplayName && uDname && uDname === viewerDisplayName) ||
+              uUname === viewerRaw ||
+              uId === viewerRaw
+            ) {
+              return false;
+            }
+          }
+
           if (!clean) return true;
-          return u.username.toLowerCase().includes(clean) || (u.displayName || '').toLowerCase().includes(clean);
+          return uUname.includes(clean) || uDname.includes(clean);
         })
         .map(u => ({
           id: u.id,
@@ -1495,9 +1803,9 @@ class Database {
 
     const userSpots = this.data.spots.filter(
       s => s.ownerId === id ||
-           s.ownerId === user.id ||
-           ownedSpotIdSet.has(s.id) ||
-           (s.creatorName && s.creatorName.toLowerCase() === username)
+        s.ownerId === user.id ||
+        ownedSpotIdSet.has(s.id) ||
+        (s.creatorName && s.creatorName.toLowerCase() === username)
     );
     const deletedSpotIds = userSpots.map(s => s.id);
     this.lastDeletedSpotIds = deletedSpotIds;
@@ -1524,20 +1832,47 @@ class Database {
 
       // 4. Clean up reports on deleted spots
       if (this.data.reports) {
-        this.data.reports = this.data.reports.filter(r => !deletedSpotIdsSet.has(r.spotId));
+        this.data.reports = this.data.reports.filter(r => !r.spotId || !deletedSpotIdsSet.has(r.spotId));
+      }
+
+      // 5. Clean up activities on deleted spots
+      if (this.data.activity) {
+        this.data.activity = this.data.activity.filter(a => !a.spotId || !deletedSpotIdsSet.has(a.spotId));
       }
     }
 
-    // 5. Clean up comments authored by this user
+    // 6. Clean up comments authored by this user
     if (this.data.comments) {
       this.data.comments = this.data.comments.filter(
         c => (c as any).authorId !== id &&
-             (c as any).authorId !== user.id &&
-             (!c.authorName || c.authorName.toLowerCase() !== username)
+          (c as any).authorId !== user.id &&
+          (!c.authorName || c.authorName.toLowerCase() !== username)
       );
     }
 
-    // 6. Clean up follows graph & follow requests
+    // 7. Clean up activities created by or referencing this user
+    if (this.data.activity) {
+      this.data.activity = this.data.activity.filter(a => {
+        if ((a as any).userId === id || (a as any).userId === user.id) return false;
+        if (a.creatorName && a.creatorName.toLowerCase() === username) return false;
+        if (a.message && a.message.toLowerCase().includes(`@${username}`)) return false;
+        return true;
+      });
+    }
+
+    // 8. Clean up reports filed by this user
+    if (this.data.reports) {
+      this.data.reports = this.data.reports.filter(
+        r => (!r.reporterUsername || r.reporterUsername.toLowerCase() !== username)
+      );
+    }
+
+    // 9. Clean up orders placed by this user
+    if (this.data.orders) {
+      this.data.orders = this.data.orders.filter(o => o.userId !== id && o.userId !== user.id);
+    }
+
+    // 10. Clean up follows graph & follow requests
     if (this.data.follows) {
       this.data.follows = this.data.follows.filter(f => f.followerId !== id && f.followingId !== id);
     }
@@ -1547,13 +1882,16 @@ class Database {
       );
     }
 
-    // 7. Remove user
+    // 11. Remove user
     this.data.users.splice(idx, 1);
 
-    // 8. Purge unreferenced media from disk
+    // 12. Purge unreferenced media from disk
     this.cleanupUnreferencedMedia();
 
-    // 9. Persist
+    // 13. Deep integrity sweep to guarantee zero orphaned records
+    this.purgeOrphanedData();
+
+    // 14. Persist
     this.save();
     return true;
   }
@@ -1575,8 +1913,8 @@ class Database {
     // Find all spots owned by any of these users
     const spotsToDelete = this.data.spots.filter(
       s => (s.ownerId && idSet.has(s.ownerId)) ||
-           ownedSpotIdSet.has(s.id) ||
-           (s.creatorName && usernameSet.has(s.creatorName.toLowerCase()))
+        ownedSpotIdSet.has(s.id) ||
+        (s.creatorName && usernameSet.has(s.creatorName.toLowerCase()))
     );
     const deletedSpotIds = spotsToDelete.map(s => s.id);
     this.lastDeletedSpotIds = deletedSpotIds;
@@ -1599,15 +1937,37 @@ class Database {
       }
 
       if (this.data.reports) {
-        this.data.reports = this.data.reports.filter(r => !deletedSpotIdsSet.has(r.spotId));
+        this.data.reports = this.data.reports.filter(r => !r.spotId || !deletedSpotIdsSet.has(r.spotId));
+      }
+
+      if (this.data.activity) {
+        this.data.activity = this.data.activity.filter(a => !a.spotId || !deletedSpotIdsSet.has(a.spotId));
       }
     }
 
     if (this.data.comments) {
       this.data.comments = this.data.comments.filter(
         c => (!(c as any).authorId || !idSet.has((c as any).authorId)) &&
-             (!c.authorName || !usernameSet.has(c.authorName.toLowerCase()))
+          (!c.authorName || !usernameSet.has(c.authorName.toLowerCase()))
       );
+    }
+
+    if (this.data.activity) {
+      this.data.activity = this.data.activity.filter(a => {
+        if (idSet.has((a as any).userId)) return false;
+        if (a.creatorName && usernameSet.has(a.creatorName.toLowerCase())) return false;
+        return true;
+      });
+    }
+
+    if (this.data.reports) {
+      this.data.reports = this.data.reports.filter(
+        r => (!r.reporterUsername || !usernameSet.has(r.reporterUsername.toLowerCase()))
+      );
+    }
+
+    if (this.data.orders) {
+      this.data.orders = this.data.orders.filter(o => !idSet.has(o.userId));
     }
 
     if (this.data.follows) {
@@ -1624,6 +1984,7 @@ class Database {
     const deletedCount = initialLen - this.data.users.length;
 
     this.cleanupUnreferencedMedia();
+    this.purgeOrphanedData();
     this.save();
     return deletedCount;
   }
@@ -1660,8 +2021,15 @@ class Database {
 
     const followerId = followerUser.id;
     const targetId = this.normalizeUserKey(targetInput);
+    const targetRaw = (targetInput || '').trim().toLowerCase().replace(/^@/, '');
 
-    if (!followerId || !targetId || followerId.toLowerCase() === targetId.toLowerCase()) {
+    const isSelf =
+      followerId.toLowerCase() === targetId.toLowerCase() ||
+      followerUser.username.toLowerCase() === targetRaw ||
+      (followerUser.displayName && followerUser.displayName.toLowerCase() === targetRaw) ||
+      followerId.toLowerCase() === targetRaw;
+
+    if (!followerId || !targetId || isSelf) {
       const counts = this.getFollowCounts(targetInput);
       return { followStatus: 'not_following', isFollowing: false, isRequested: false, ...counts };
     }
@@ -2068,16 +2436,30 @@ class Database {
 
   // Reports
   getReports(): ModerationReport[] {
-    return this.data.reports;
+    const validSpotIds = new Set(this.data.spots.map(s => s.id));
+    return (this.data.reports || []).filter(r => !r.spotId || r.spotId === 'General' || validSpotIds.has(r.spotId));
   }
 
-  addReport(report: ModerationReport): ModerationReport {
-    this.data.reports.push(report);
+  addReport(report: Partial<ModerationReport> & { details: string }): ModerationReport {
+    this.data.reports = this.data.reports || [];
+    const fullReport: ModerationReport = {
+      id: report.id || `rep_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      spotId: report.spotId || 'General',
+      reason: report.reason || 'general_help',
+      type: report.type || 'help',
+      details: report.details,
+      reporterEmail: report.reporterEmail,
+      reporterUsername: report.reporterUsername,
+      status: report.status || 'pending',
+      createdAt: report.createdAt || new Date().toISOString(),
+    };
+    this.data.reports.push(fullReport);
     this.save();
-    return report;
+    return fullReport;
   }
 
   updateReport(id: string, updates: Partial<ModerationReport>): ModerationReport | null {
+    this.data.reports = this.data.reports || [];
     const idx = this.data.reports.findIndex(r => r.id === id);
     if (idx === -1) return null;
     this.data.reports[idx] = { ...this.data.reports[idx], ...updates };
@@ -2085,9 +2467,173 @@ class Database {
     return this.data.reports[idx];
   }
 
-  // Activity
+  deleteReport(id: string): boolean {
+    this.data.reports = this.data.reports || [];
+    const idx = this.data.reports.findIndex(r => r.id === id);
+    if (idx === -1) return false;
+    this.data.reports.splice(idx, 1);
+    this.save();
+    return true;
+  }
+
+  // Activity - Global feed
   getActivity(): ActivityEvent[] {
-    return this.data.activity.slice(-20).reverse();
+    const validSpotIds = new Set(this.data.spots.map(s => s.id));
+    return (this.data.activity || [])
+      .filter(a => !a.spotId || a.spotId === 'network' || validSpotIds.has(a.spotId))
+      .slice(-30)
+      .reverse();
+  }
+
+  // Personalized Activity - Curated strictly for the viewing user:
+  // 1. Pops created by creators the user follows or is friends with
+  // 2. Explicit @mentions of the current user
+  // 3. Interactions on the current user's spots (likes, shares, comments)
+  // 4. Social events directed at or involving the user (follow requests, follow acceptance)
+  // 5. Official platform milestones, updates, and feature announcements
+  getPersonalizedActivity(viewerInput?: string): ActivityEvent[] {
+    const validSpotIds = new Set(this.data.spots.map(s => s.id));
+    const allActivities = (this.data.activity || []).filter(
+      a => !a.spotId || a.spotId === 'network' || validSpotIds.has(a.spotId)
+    );
+
+    if (!viewerInput) {
+      // Unauthenticated guest: return only official announcements & milestones without stranger spam
+      const guestFeed = allActivities.filter(a =>
+        a.type === 'milestone' ||
+        (a as any).type === 'system' ||
+        (a as any).type === 'announcement' ||
+        (a as any).isSystem === true
+      );
+      if (guestFeed.length === 0) {
+        return [
+          {
+            id: 'act_welcome_guest',
+            type: 'milestone',
+            creatorName: 'SpotPop',
+            tier: 'big_pop',
+            message: '🎉 Welcome to SpotPop! Follow friends or create a pop to receive personalized live updates.',
+            timestamp: new Date().toISOString(),
+          } as ActivityEvent
+        ];
+      }
+      return guestFeed.slice(-20).reverse();
+    }
+
+    const cleanInput = viewerInput.trim().toLowerCase();
+    const user = this.getUserByUsername(cleanInput) || this.getUserById(cleanInput) || this.getUserByEmail(cleanInput);
+    const username = (user?.username || cleanInput).toLowerCase();
+    const userId = (user?.id || `usr_${username}`).toLowerCase();
+    const displayName = (user?.displayName || username).toLowerCase();
+
+    // 1. Users this person follows or requested to follow
+    const followingRelations = (this.data.follows || []).filter(
+      f => f.followerId.toLowerCase() === userId.toLowerCase() || f.followerId.toLowerCase() === username
+    );
+    const followingIds = new Set(followingRelations.map(f => f.followingId.toLowerCase()));
+    const followingUsernames = new Set<string>();
+    for (const fId of followingIds) {
+      const u = this.getUserById(fId);
+      if (u) followingUsernames.add(u.username.toLowerCase());
+      followingUsernames.add(fId.replace(/^usr_/, '').toLowerCase());
+    }
+
+    // 2. Users following this person
+    const followerRelations = (this.data.follows || []).filter(
+      f => f.followingId.toLowerCase() === userId.toLowerCase() || f.followingId.toLowerCase() === username
+    );
+    const followerIds = new Set(followerRelations.map(f => f.followerId.toLowerCase()));
+    const followerUsernames = new Set<string>();
+    for (const fId of followerIds) {
+      const u = this.getUserById(fId);
+      if (u) followerUsernames.add(u.username.toLowerCase());
+      followerUsernames.add(fId.replace(/^usr_/, '').toLowerCase());
+    }
+
+    // Combined friend network
+    const networkUsernames = new Set([...followingUsernames, ...followerUsernames]);
+    const networkIds = new Set([...followingIds, ...followerIds]);
+
+    // 3. User's owned spots
+    const userOwnedSpotIds = new Set<string>(user?.ownedSpotIds || []);
+    for (const s of this.data.spots) {
+      if (
+        (s.ownerId && s.ownerId.toLowerCase() === userId) ||
+        (s.creatorName && s.creatorName.toLowerCase() === username)
+      ) {
+        userOwnedSpotIds.add(s.id);
+      }
+    }
+
+    // 4. Filter activities to only relevant events
+    const filtered = allActivities.filter(act => {
+      const msg = (act.message || '').toLowerCase();
+      const creator = (act.creatorName || '').toLowerCase();
+
+      // Official announcements, milestones, updates, new features
+      if (
+        act.type === 'milestone' ||
+        (act as any).type === 'system' ||
+        (act as any).type === 'announcement' ||
+        (act as any).isSystem === true
+      ) {
+        return true;
+      }
+
+      // Explicit @mention or tag of current user
+      if (
+        msg.includes(`@${username}`) ||
+        msg.includes(`@${displayName}`) ||
+        (username.length > 2 && msg.includes(`@${username.replace(/[^a-z0-9]/g, '')}`))
+      ) {
+        return true;
+      }
+
+      // Network / follow events directed at or involving current user
+      if (act.spotId === 'network') {
+        if (
+          msg.includes(`@${username}`) ||
+          msg.includes(displayName) ||
+          creator === username
+        ) {
+          return true;
+        }
+      }
+
+      // Any interaction on the current user's spot (like, share, comment)
+      if (act.spotId && userOwnedSpotIds.has(act.spotId)) {
+        return true;
+      }
+
+      // Friend (user they follow or who follows them) created a new pop
+      if (act.type === 'claimed') {
+        if (networkUsernames.has(creator) || creator === username) {
+          return true;
+        }
+      }
+
+      // Friend shared or liked something
+      if ((act.type === 'shared' || act.type === 'liked') && followingUsernames.has(creator)) {
+        return true;
+      }
+
+      return false;
+    });
+
+    if (filtered.length === 0) {
+      return [
+        {
+          id: `act_hint_${Date.now()}`,
+          type: 'milestone',
+          creatorName: 'SpotPop',
+          tier: 'mini_pop',
+          message: `👋 Hey @${user?.displayName || username}! Follow friends or get mentioned to see real-time updates here.`,
+          timestamp: new Date().toISOString(),
+        } as ActivityEvent
+      ];
+    }
+
+    return filtered.slice(-30).reverse();
   }
 
   addActivity(act: ActivityEvent) {
@@ -2102,12 +2648,75 @@ class Database {
   allocateCoordinate(
     width: number,
     height: number,
-    autoReserve: boolean = false
+    autoReserve: boolean = false,
+    nearSpotId?: string
   ): { x: number; y: number; rotation: number; reservationId?: string } {
     // Generous gap between spots: at least 38px of breathing room on all sides
     const PADDING = 38;
 
-    // Spiral search outward starting from the center and expanding outward to find open pockets or frontier slots
+    // 1. If nearSpotId is provided: search available space in that neighbor area first
+    if (nearSpotId) {
+      const neighbor = this.data.spots.find(s => s.id === nearSpotId && s.status !== 'hidden');
+      if (neighbor) {
+        const nW = neighbor.width || 170;
+        const nH = neighbor.height || 170;
+
+        const stepX = Math.round((nW / 2) + PADDING + (width / 2));
+        const stepY = Math.round((nH / 2) + PADDING + (height / 2));
+
+        // Immediate adjacent candidates around the neighbor
+        const candidates: Array<{ x: number; y: number }> = [
+          { x: neighbor.x + stepX, y: neighbor.y },                  // Right
+          { x: neighbor.x - stepX, y: neighbor.y },                  // Left
+          { x: neighbor.x, y: neighbor.y + stepY },                  // Bottom
+          { x: neighbor.x, y: neighbor.y - stepY },                  // Top
+          { x: neighbor.x + stepX, y: neighbor.y - stepY },          // Top-Right
+          { x: neighbor.x + stepX, y: neighbor.y + stepY },          // Bottom-Right
+          { x: neighbor.x - stepX, y: neighbor.y + stepY },          // Bottom-Left
+          { x: neighbor.x - stepX, y: neighbor.y - stepY },          // Top-Left
+        ];
+
+        for (const cand of candidates) {
+          if (!this.spatialIndex.checkCollision(cand.x, cand.y, width, height, PADDING)) {
+            const rotation = Math.round((Math.random() * 7 - 3.5) * 10) / 10;
+            let reservationId: string | undefined;
+            if (autoReserve) {
+              reservationId = this.spatialIndex.reserveCoordinate(cand.x, cand.y, width, height);
+            }
+            return { x: cand.x, y: cand.y, rotation, reservationId };
+          }
+        }
+
+        // Search in a tight local ring around the neighbor up to ~550px radius
+        const localMaxRadius = Math.max(stepX, stepY) * 2.2;
+        let localAngle = Math.random() * Math.PI * 2;
+        let localRadius = Math.min(stepX, stepY);
+        const localStepAngle = 0.4;
+        const localStepRadius = 14;
+
+        while (localRadius <= localMaxRadius) {
+          const candX = Math.round(neighbor.x + Math.cos(localAngle) * localRadius);
+          const candY = Math.round(neighbor.y + Math.sin(localAngle) * localRadius);
+
+          if (!this.spatialIndex.checkCollision(candX, candY, width, height, PADDING)) {
+            const rotation = Math.round((Math.random() * 7 - 3.5) * 10) / 10;
+            let reservationId: string | undefined;
+            if (autoReserve) {
+              reservationId = this.spatialIndex.reserveCoordinate(candX, candY, width, height);
+            }
+            return { x: candX, y: candY, rotation, reservationId };
+          }
+
+          localAngle += localStepAngle;
+          localRadius += localStepRadius;
+        }
+
+        // If no space is available in that area: do not force overlapping placement.
+        // Fall through to the default spiral placement logic ("Unless use whatever logic is now").
+      }
+    }
+
+    // 2. Default logic: Spiral search outward starting from the center and expanding outward to find open pockets or frontier slots
     let angle = Math.random() * Math.PI * 2;
     let radius = 220;
     const stepAngle = 0.38;

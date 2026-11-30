@@ -283,6 +283,7 @@ export interface SpotContent {
   textOpacity?: number;
   alignment: 'left' | 'center' | 'right';
   imageUrl?: string;
+  removeImage?: boolean;
   imageFit?: 'cover' | 'contain';
   photoOpacity?: number;
   photoZoom?: number;
@@ -301,6 +302,7 @@ export interface SpotContent {
   tags?: string[];
   taggedUsers?: string[];
   connectedSpotIds?: string[];
+  nearSpotId?: string;
   audio?: SpotAudio; // Optional voice note or sound clip (Big Pop only)
 }
 
@@ -316,6 +318,7 @@ export interface Spot {
   tags?: string[];
   taggedUsers?: string[];
   connectedSpotIds?: string[];
+  nearSpotId?: string;
   x: number;
   y: number;
   width: number;
@@ -333,6 +336,7 @@ export interface Spot {
   viewsCount: number;
   sharesCount: number;
   likesCount?: number;
+  likedUserIds?: string[];
   allowComments?: boolean;
   commentsCount?: number;
   reactions?: Record<string, number>;
@@ -347,6 +351,7 @@ export interface Comment {
   text: string;
   createdAt: string;
   likesCount?: number;
+  likedUserIds?: string[];
   replyToId?: string;
   replies?: Comment[];
 }
@@ -418,13 +423,16 @@ export interface Order {
 
 export interface ModerationReport {
   id: string;
-  spotId: string;
+  spotId?: string;
   reporterEmail?: string;
-  reason: 'inappropriate' | 'hate_speech' | 'harassment' | 'copyright' | 'spam' | 'other';
+  reporterUsername?: string;
+  reason: 'inappropriate' | 'hate_speech' | 'harassment' | 'copyright' | 'spam' | 'bug' | 'help' | 'payment' | 'other' | string;
+  type?: 'help' | 'bug' | 'inappropriate' | 'payment' | 'feedback' | 'other' | string;
   details: string;
   status: 'pending' | 'resolved' | 'dismissed';
   createdAt: string;
   reviewedBy?: string;
+  reviewedAt?: string;
 }
 
 export interface ActivityEvent {

@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Spot, User, FollowStatus, FollowRequestItem } from '../../types';
 import { api } from '../../services/api';
 import { validateInstagramUsername } from '../../utils/instagramUsername';
+import { checkAndSoftenVulgarity, softenVulgarText } from '../../utils/vulgarityFilter';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { AppIcon } from '../common/AppIcon';
 
@@ -9,6 +10,7 @@ interface CreatorProfileModalProps {
   username: string | null;
   currentUser?: User | null;
   authToken?: string | null;
+  canvasSpots?: Spot[];
   onClose: () => void;
   onSelectSpot: (spot: Spot) => void;
   onOpenStories?: (spotId?: string) => void;
@@ -21,6 +23,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
   username,
   currentUser,
   authToken,
+  canvasSpots,
   onClose,
   onSelectSpot,
   onOpenStories,
@@ -158,11 +161,33 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
     fetchProfile();
   }, [username]);
 
-  // Check if current user is viewing their own profile
+  // Real-time synchronization: refetch creator details when global app events occur (like/follow/edit)
+  useEffect(() => {
+    const handleLiveRefresh = () => {
+      fetchProfile();
+    };
+    window.addEventListener('spotpop:refresh', handleLiveRefresh);
+    return () => window.removeEventListener('spotpop:refresh', handleLiveRefresh);
+  }, [username]);
+
+  // Robust check if current user is viewing their own profile
+  const normUser = (s?: string | null) => (s || '').trim().toLowerCase().replace(/[@\s\-_]/g, '');
   const isSelf = Boolean(
-    currentUser && profileData?.user && (
-      currentUser.id === profileData.user.id ||
-      currentUser.username.toLowerCase() === profileData.user.username.toLowerCase()
+    currentUser && (
+      (profileData?.user && (
+        normUser(currentUser.id) === normUser(profileData.user.id) ||
+        normUser(currentUser.username) === normUser(profileData.user.username) ||
+        (currentUser.displayName && profileData.user.displayName && normUser(currentUser.displayName) === normUser(profileData.user.displayName)) ||
+        normUser(profileData.user.id) === `usr${normUser(currentUser.username)}` ||
+        `usr${normUser(currentUser.username)}` === normUser(profileData.user.id)
+      )) ||
+      (username && (
+        normUser(currentUser.username) === normUser(username) ||
+        normUser(currentUser.id) === normUser(username) ||
+        (currentUser.displayName && normUser(currentUser.displayName) === normUser(username)) ||
+        normUser(username) === `usr${normUser(currentUser.username)}` ||
+        `usr${normUser(currentUser.username)}` === normUser(username)
+      ))
     )
   );
 
@@ -254,7 +279,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
       onOpenAccountModal?.();
       return;
     }
-    if (!profileData?.user?.username || followLoading) return;
+    if (!profileData?.user?.username || followLoading || isSelf) return;
     setFollowLoading(true);
 
     const prevStatus = followStatus;
@@ -422,10 +447,12 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
 
     setSavingEdit(true);
     try {
+      const { cleanText: cleanBio, hasVulgarity: bioHadVulgar } = checkAndSoftenVulgarity(editBio);
+      const cleanDisplayName = softenVulgarText(editDisplayName);
       const res = await api.updateCreatorProfile(authToken, {
         username: editUsername,
-        displayName: editDisplayName,
-        bio: editBio,
+        displayName: cleanDisplayName,
+        bio: cleanBio,
         avatarUrl: editAvatarUrl,
         websiteUrl: editWebsiteUrl,
         category: editCategory,
@@ -446,6 +473,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
         onProfileUpdated(res.user);
       }
       setIsEditing(false);
+      showToast(bioHadVulgar ? '✨ Profile saved (strong words softened)' : 'Profile updated successfully! ✨');
     } catch (err: any) {
       showToast(err.message || 'Failed to update profile');
     } finally {
@@ -455,11 +483,33 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
 
   if (!username) return null;
 
-  // Creator spots filtered by active tab
-  const allSpots = profileData?.spots || [];
+  // Live spots: seamlessly merge with active canvas spots for instantaneous UI updates
+  const allSpots = useMemo(() => {
+    if (!profileData?.spots) return [];
+    if (!canvasSpots) return profileData.spots;
+
+    const isThisCreator = (s: Spot) =>
+      Boolean(
+        (profileData.user?.id && s.ownerId === profileData.user.id) ||
+        (username && s.creatorName?.toLowerCase() === username.toLowerCase()) ||
+        (profileData.user?.displayName && s.creatorName?.toLowerCase() === profileData.user.displayName.toLowerCase()) ||
+        (profileData.user?.username && s.creatorName?.toLowerCase() === profileData.user.username.toLowerCase())
+      );
+
+    return canvasSpots.filter(isThisCreator);
+  }, [profileData?.spots, profileData?.user, canvasSpots, username]);
+
   const bigPops = allSpots.filter((s) => s.tier === 'big_pop');
   const miniPops = allSpots.filter((s) => s.tier !== 'big_pop');
   const displayedSpots = activeTab === 'big_pop' ? bigPops : miniPops;
+  const totalCount = allSpots.length;
+
+  // Smart tab default: If user has 0 Big Pops but has Small Pops, auto-switch to Small Pop tab
+  useEffect(() => {
+    if (bigPops.length === 0 && miniPops.length > 0) {
+      setActiveTab('mini_pop');
+    }
+  }, [bigPops.length, miniPops.length]);
 
   // Check if account is locked to this viewer
   const isAccountLocked = Boolean(
@@ -577,7 +627,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
             <>
               {/* Instagram Profile Header Strip */}
               <div className="flex items-center gap-4 sm:gap-8">
-                {/* Profile Avatar with Instagram Gradient Ring & Note Bubble */}
+                {/* Profile Avatar with Instagram Gradient Ring */}
                 <div className="relative shrink-0">
                   <div className="w-20 h-20 sm:w-22 sm:h-22 rounded-full p-[2.5px] bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] shadow-xl">
                     <div className="w-full h-full rounded-full bg-[#10121C] p-0.5 overflow-hidden flex items-center justify-center">
@@ -594,20 +644,17 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                       )}
                     </div>
                   </div>
-                  {/* Instagram Note Bubble ("Note...") */}
-                  <div className="absolute -top-3.5 -right-1 px-2 py-0.5 rounded-full bg-[#1E2235] border border-white/20 text-[10px] text-slate-200 shadow-md flex items-center gap-1 select-none pointer-events-none">
-                    <span>💭</span>
-                    <span className="font-medium text-[9px]">Note...</span>
-                  </div>
                 </div>
 
-                {/* 3 Metric Columns: Posts | Followers | Following */}
+                {/* 3 Metric Columns: Pops | Followers | Following */}
                 <div className="flex-1 flex items-center justify-around text-center">
                   <div>
                     <div className="text-base sm:text-lg font-bold text-white font-outfit">
-                      {profileData.stats.totalSpots}
+                      {totalCount}
                     </div>
-                    <div className="text-xs text-slate-400 font-medium">posts</div>
+                    <div className="text-xs text-slate-400 font-medium">
+                      {totalCount === 1 ? 'pop' : 'pops'}
+                    </div>
                   </div>
 
                   <button
@@ -672,20 +719,12 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
               {/* Action Buttons Row */}
               <div className="flex items-center gap-2 pt-1">
                 {isSelf ? (
-                  <>
-                    <button
-                      onClick={() => setIsEditing(!isEditing)}
-                      className="flex-1 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-all text-center cursor-pointer border border-white/10"
-                    >
-                      {isEditing ? 'Cancel Edit' : 'Edit profile'}
-                    </button>
-                    <button
-                      onClick={handleShareProfile}
-                      className="flex-1 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-all text-center cursor-pointer border border-white/10"
-                    >
-                      View archive
-                    </button>
-                  </>
+                  <button
+                    onClick={() => setIsEditing(!isEditing)}
+                    className="w-full py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-all text-center cursor-pointer border border-white/10 active:scale-98"
+                  >
+                    {isEditing ? 'Cancel Edit' : 'Edit profile'}
+                  </button>
                 ) : (
                   <>
                     {/* Instagram Follow / Requested / Following Button */}
@@ -750,7 +789,9 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-300">
-                        {pendingRequests[0]?.displayName} and {pendingRequests.length - 1} others want to follow you
+                        {pendingRequests.length === 1
+                          ? `${pendingRequests[0]?.displayName || pendingRequests[0]?.username} wants to follow you`
+                          : `${pendingRequests[0]?.displayName || pendingRequests[0]?.username} and ${pendingRequests.length - 1} ${pendingRequests.length - 1 === 1 ? 'other' : 'others'} want to follow you`}
                       </div>
                     </div>
                   </div>
@@ -959,11 +1000,10 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('big_pop')}
-                    className={`py-3 flex-1 flex items-center justify-center gap-2 border-b-2 text-xs font-bold transition-all cursor-pointer ${
-                      activeTab === 'big_pop'
-                        ? 'border-[#FF2E93] text-white'
-                        : 'border-transparent text-slate-500 hover:text-slate-300'
-                    }`}
+                    className={`py-3 flex-1 flex items-center justify-center gap-2 border-b-2 text-xs font-bold transition-all cursor-pointer ${activeTab === 'big_pop'
+                      ? 'border-[#FF2E93] text-white'
+                      : 'border-transparent text-slate-500 hover:text-slate-300'
+                      }`}
                   >
                     <AppIcon name="image" size={14} />
                     <span className="uppercase text-[11px]">Big Pop ({bigPops.length})</span>
@@ -972,13 +1012,12 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('mini_pop')}
-                    className={`py-3 flex-1 flex items-center justify-center gap-2 border-b-2 text-xs font-bold transition-all cursor-pointer ${
-                      activeTab === 'mini_pop'
-                        ? 'border-[#FF2E93] text-white'
-                        : 'border-transparent text-slate-500 hover:text-slate-300'
-                    }`}
+                    className={`py-3 flex-1 flex items-center justify-center gap-2 border-b-2 text-xs font-bold transition-all cursor-pointer ${activeTab === 'mini_pop'
+                      ? 'border-[#FF2E93] text-white'
+                      : 'border-transparent text-slate-500 hover:text-slate-300'
+                      }`}
                   >
-                    <AppIcon name="sticky-note" size={14} className="text-[#FF2E93]" />
+                    <AppIcon name="note" size={14} className="text-[#FF2E93]" />
                     <span className="uppercase text-[11px]">Small Pop ({miniPops.length})</span>
                   </button>
                 </div>
@@ -1019,8 +1058,32 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                     </div>
                   </div>
                 ) : displayedSpots.length === 0 ? (
-                  <div className="py-16 text-center text-slate-500 text-xs">
-                    No pops published yet.
+                  <div className="py-16 text-center text-slate-500 text-xs space-y-2">
+                    <p>
+                      {activeTab === 'big_pop' && miniPops.length > 0
+                        ? 'No Big Pops published yet.'
+                        : activeTab === 'mini_pop' && bigPops.length > 0
+                          ? 'No Small Pops published yet.'
+                          : 'No pops published yet.'}
+                    </p>
+                    {activeTab === 'big_pop' && miniPops.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('mini_pop')}
+                        className="text-[#FF2E93] hover:underline font-bold text-xs cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <span>View Small Pops ({miniPops.length}) →</span>
+                      </button>
+                    )}
+                    {activeTab === 'mini_pop' && bigPops.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('big_pop')}
+                        className="text-[#FF2E93] hover:underline font-bold text-xs cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <span>View Big Pops ({bigPops.length}) →</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   /* Instagram 3-Column Square Grid */
@@ -1029,13 +1092,8 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                       <div
                         key={spot.id}
                         onClick={() => {
-                          if (activeTab === 'stories' && onOpenStories) {
-                            onOpenStories(spot.id);
-                            onClose();
-                          } else {
-                            onSelectSpot(spot);
-                            onClose();
-                          }
+                          onSelectSpot(spot);
+                          onClose();
                         }}
                         className="aspect-square relative bg-[#1E2235] rounded-xl overflow-hidden cursor-pointer group shadow-sm border border-white/5"
                       >
@@ -1164,9 +1222,13 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                           </button>
                         )}
 
-                        {/* If viewing Following list: Unfollow Button */}
+                        {/* If viewing Following list: Unfollow Button (never show follow/unfollow for self) */}
                         {networkModalType === 'following' && (
-                          unfollowedUsernames.has((u.username || u.id).toLowerCase()) ? (
+                          (currentUser && (u.id === currentUser.id || u.username.toLowerCase() === currentUser.username.toLowerCase())) ? (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10">
+                              You
+                            </span>
+                          ) : unfollowedUsernames.has((u.username || u.id).toLowerCase()) ? (
                             <button
                               type="button"
                               onClick={() => handleRefollowInNetwork(u.username || u.id)}

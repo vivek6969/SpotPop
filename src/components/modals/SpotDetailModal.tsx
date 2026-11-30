@@ -8,6 +8,7 @@ import { MentionHashtagPopover } from '../common/MentionHashtagPopover';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { AppIcon } from '../common/AppIcon';
 import { FriendsOnlyLockedCard } from '../reels/FriendsOnlyLockedCard';
+import { checkAndSoftenVulgarity } from '../../utils/vulgarityFilter';
 
 const QUICK_REACTIONS = ['🔥', '❤️', '👏', '😂', '😮', '🚀', '💯'];
 
@@ -135,11 +136,53 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
+  const isSelf = (targetNameOrId?: string): boolean => {
+    if (!targetNameOrId) return false;
+    const cur = currentUser || (() => {
+      try {
+        const saved = localStorage.getItem('spotpop_user');
+        return saved ? JSON.parse(saved) : null;
+      } catch {
+        return null;
+      }
+    })();
+    if (!cur) return false;
+
+    const norm = (s?: string | null) => (s || '').trim().toLowerCase().replace(/[@\s\-_]/g, '');
+    const cleanTarget = norm(targetNameOrId);
+    if (!cleanTarget) return false;
+
+    const curU = norm(cur.username);
+    const curD = norm(cur.displayName);
+    const curId = norm(cur.id);
+    const spotOwner = norm(spot.ownerId);
+
+    return Boolean(
+      cleanTarget === curU ||
+      cleanTarget === curD ||
+      cleanTarget === curId ||
+      cleanTarget === `usr${curU}` ||
+      `usr${cleanTarget}` === curId ||
+      (spotOwner && cleanTarget === spotOwner && (spotOwner === curId || spotOwner === curU))
+    );
+  };
+
+  const isCreatorSelf = Boolean(
+    currentUser && (
+      currentUser.role === 'admin' ||
+      spot.ownerId === currentUser.id ||
+      currentUser.ownedSpotIds?.includes(spot.id) ||
+      isSelf(spot.creatorName) ||
+      (spot.ownerId && isSelf(spot.ownerId))
+    )
+  );
+
   const isOwner = Boolean(
     currentUser && (
       currentUser.role === 'admin' ||
       spot.ownerId === currentUser.id ||
-      currentUser.ownedSpotIds?.includes(spot.id)
+      currentUser.ownedSpotIds?.includes(spot.id) ||
+      isCreatorSelf
     )
   );
 
@@ -214,6 +257,10 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
       return;
     }
     if (!targetUsername || loadingFollowUsernames.has(targetUsername)) return;
+    if (isSelf(targetUsername)) {
+      showToast('You cannot follow yourself');
+      return;
+    }
     setLoadingFollowUsernames(prev => new Set(prev).add(targetUsername));
     const isCurrentlyFollowing = followedUsernames.has(targetUsername);
 
@@ -284,17 +331,38 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     await handleToggleFollowUser(spot.creatorName);
   };
 
-  // Social Interactions: Likes
-  const [isLiked, setIsLiked] = useState<boolean>(() => {
+  // Social Interactions: User-Isolated Likes
+  const getUserLikeKey = (user?: User | null) => {
+    if (!user) return null;
+    return `spotpop_liked_spots_${user.id || user.username}`;
+  };
+
+  const checkUserHasLiked = (user: User | null | undefined, targetSpot: Spot) => {
+    if (!user) return false;
+    const userId = user.id.toLowerCase();
+    const username = user.username.toLowerCase();
+    if (targetSpot.likedUserIds?.some(id => id.toLowerCase() === userId || id.toLowerCase() === username)) {
+      return true;
+    }
+    const key = getUserLikeKey(user);
+    if (!key) return false;
     try {
-      const saved = localStorage.getItem('spotpop_liked_spots');
+      const saved = localStorage.getItem(key);
       const set = saved ? new Set(JSON.parse(saved)) : new Set();
-      return set.has(spot.id);
+      return set.has(targetSpot.id);
     } catch {
       return false;
     }
-  });
+  };
+
+  const [isLiked, setIsLiked] = useState<boolean>(() => checkUserHasLiked(currentUser, spot));
   const [likeCount, setLikeCount] = useState<number>(spot.likesCount || spot.sharesCount || 0);
+
+  // Instantly re-evaluate like state when user changes or spot changes
+  useEffect(() => {
+    setIsLiked(checkUserHasLiked(currentUser, spot));
+    setLikeCount(spot.likesCount || spot.sharesCount || 0);
+  }, [currentUser?.id, currentUser?.username, spot.id, spot.likesCount, spot.likedUserIds]);
 
   const handleToggleLike = async () => {
     if (!currentUser) {
@@ -305,13 +373,30 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     setIsLiked(nextLiked);
     setLikeCount(prev => nextLiked ? prev + 1 : Math.max(0, prev - 1));
 
-    try {
-      const saved = localStorage.getItem('spotpop_liked_spots');
-      const set = saved ? new Set(JSON.parse(saved)) : new Set();
-      if (nextLiked) set.add(spot.id);
-      else set.delete(spot.id);
-      localStorage.setItem('spotpop_liked_spots', JSON.stringify(Array.from(set)));
-    } catch { }
+    // Keep spot.likedUserIds synchronized locally
+    if (currentUser) {
+      const uId = currentUser.id.toLowerCase();
+      const uName = currentUser.username.toLowerCase();
+      spot.likedUserIds = spot.likedUserIds || [];
+      if (nextLiked) {
+        if (!spot.likedUserIds.some(id => id.toLowerCase() === uId || id.toLowerCase() === uName)) {
+          spot.likedUserIds.push(currentUser.username);
+        }
+      } else {
+        spot.likedUserIds = spot.likedUserIds.filter(id => id.toLowerCase() !== uId && id.toLowerCase() !== uName);
+      }
+    }
+
+    const key = getUserLikeKey(currentUser);
+    if (key) {
+      try {
+        const saved = localStorage.getItem(key);
+        const set = saved ? new Set(JSON.parse(saved)) : new Set();
+        if (nextLiked) set.add(spot.id);
+        else set.delete(spot.id);
+        localStorage.setItem(key, JSON.stringify(Array.from(set)));
+      } catch { }
+    }
 
     if (nextLiked) {
       confetti({
@@ -423,18 +508,15 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
 
   const handlePostComment = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!currentUser) {
-      onRequireLogin?.();
-      return;
-    }
     if (!commentInput.trim() || isSubmittingComment) return;
     setIsSubmittingComment(true);
     try {
-      const authorName = currentUser?.displayName || currentUser?.username || 'You';
+      const { cleanText, hasVulgarity, warningMessage } = checkAndSoftenVulgarity(commentInput.trim());
+      const authorName = currentUser?.displayName || currentUser?.username || 'Spotter';
       const authorAvatar = currentUser?.avatarUrl;
       const newComment = await api.addComment(
         spot.id,
-        commentInput.trim(),
+        cleanText,
         replyingTo?.id,
         authorName,
         authorAvatar
@@ -454,6 +536,14 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
         setCommentCount(c => c + 1);
         setCommentInput('');
         setReplyingTo(null);
+        if (hasVulgarity) {
+          setToast({
+            message: warningMessage || '✨ Softened strong language to keep comments friendly for everyone!',
+            type: 'success',
+          });
+          setTimeout(() => setToast(null), 4000);
+        }
+        window.dispatchEvent(new CustomEvent('spotpop:refresh'));
       }
     } catch (err) {
       console.warn('Failed to post comment:', err);
@@ -597,7 +687,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
             </div>
 
             {/* Follow / Following Status Button */}
-            {!isOwner ? (
+            {!isCreatorSelf ? (
               <button
                 type="button"
                 onClick={() => handleToggleFollowUser(spot.creatorName)}
@@ -801,7 +891,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                 <span className="text-[10px] text-slate-400">↗</span>
               </button>
 
-              {!isOwner && (
+              {!isCreatorSelf && (
                 <button
                   type="button"
                   onClick={() => handleToggleFollowUser(spot.creatorName)}
@@ -1166,8 +1256,8 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                               </span>
                             </div>
 
-                            {/* Commenter Follow Toggle (if not current viewer) */}
-                            {currentUser?.username?.toLowerCase() !== c.authorName.toLowerCase() && (
+                            {/* Commenter Follow Toggle (strictly exclude self by username, displayName, or authorId) */}
+                            {!isSelf(c.authorName) && !isSelf((c as any).authorId) && (
                               <button
                                 type="button"
                                 onClick={() => handleToggleFollowUser(c.authorName)}
@@ -1251,7 +1341,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
                                   >
                                     @{reply.authorName}
                                   </button>
-                                  {currentUser?.username?.toLowerCase() !== reply.authorName.toLowerCase() && (
+                                  {!isSelf(reply.authorName) && !isSelf((reply as any).authorId) && (
                                     <button
                                       type="button"
                                       onClick={() => handleToggleFollowUser(reply.authorName)}

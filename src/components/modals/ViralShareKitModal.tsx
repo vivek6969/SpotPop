@@ -17,8 +17,8 @@ type ShareFormat = 'story' | 'square' | 'portrait' | 'whatsapp';
 
 const FORMATS: Record<ShareFormat, { label: string; width: number; height: number; aspect: string }> = {
   story: { label: 'Instagram Story (9:16)', width: 1080, height: 1920, aspect: 'aspect-[9/16]' },
-  square: { label: 'Square Post (1:1)', width: 1080, height: 1080, aspect: 'aspect-square' },
-  portrait: { label: 'Portrait Post (4:5)', width: 1080, height: 1350, aspect: 'aspect-[4/5]' },
+  square: { label: 'Square Pop (1:1)', width: 1080, height: 1080, aspect: 'aspect-square' },
+  portrait: { label: 'Portrait Pop (4:5)', width: 1080, height: 1350, aspect: 'aspect-[4/5]' },
   whatsapp: { label: 'WhatsApp Status', width: 1080, height: 1920, aspect: 'aspect-[9/16]' },
 };
 

@@ -78,6 +78,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // Search & Filter - REPORTS
   const [filterReportStatus, setFilterReportStatus] = useState<'all' | 'pending' | 'resolved' | 'dismissed'>('all');
+  const [searchReport, setSearchReport] = useState('');
 
   // Drawers & Modals
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -255,11 +256,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   // =================== FILTERED REPORTS ===================
   const filteredReports = useMemo(() => {
-    return reports.filter((r) => {
-      if (filterReportStatus === 'all') return true;
-      return r.status === filterReportStatus;
-    });
-  }, [reports, filterReportStatus]);
+    return reports
+      .filter((r) => {
+        if (filterReportStatus !== 'all' && r.status !== filterReportStatus) return false;
+        if (searchReport.trim()) {
+          const q = searchReport.trim().toLowerCase();
+          const matchId = (r.id || '').toLowerCase().includes(q);
+          const matchReason = (r.reason || '').toLowerCase().includes(q);
+          const matchDetails = (r.details || '').toLowerCase().includes(q);
+          const matchSpot = (r.spotId || '').toLowerCase().includes(q);
+          const matchEmail = (r.reporterEmail || '').toLowerCase().includes(q);
+          const matchUsername = ((r as any).reporterUsername || '').toLowerCase().includes(q);
+          const matchType = ((r as any).type || '').toLowerCase().includes(q);
+          if (!matchId && !matchReason && !matchDetails && !matchSpot && !matchEmail && !matchUsername && !matchType) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+  }, [reports, filterReportStatus, searchReport]);
 
   // =================== USER ACTIONS ===================
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -558,6 +572,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           onRefreshSpots();
         } catch (err: any) {
           showToast(`Could not delete comment: ${err.message}`);
+        }
+      },
+    });
+  };
+
+  // =================== REPORT ACTIONS ===================
+  const handleDeleteReport = async (reportId: string) => {
+    setConfirmDialog({
+      title: 'Delete Report Ticket?',
+      message: `Permanently delete report #${reportId}?`,
+      danger: true,
+      icon: '🗑️',
+      confirmText: 'Delete Ticket',
+      onConfirm: async () => {
+        try {
+          await api.deleteReport(reportId);
+          showToast('Report ticket deleted.');
+          await loadData();
+        } catch (err: any) {
+          showToast(`Could not delete report: ${err.message}`);
         }
       },
     });
@@ -1407,97 +1441,263 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
 
           {/* ======================================================== */}
-          {/* TAB 5: REPORTS & MODERATION                              */}
+          {/* TAB 5: REPORTS & USER ISSUES                             */}
           {/* ======================================================== */}
           {activeTab === 'reports' && (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+              {/* Filter and Search Bar */}
+              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs text-slate-400 font-bold">Filter Status:</span>
-                  {(['all', 'pending', 'resolved', 'dismissed'] as const).map((st) => (
+                  {(['all', 'pending', 'resolved', 'dismissed'] as const).map((st) => {
+                    const count = st === 'all' ? reports.length : reports.filter((r) => r.status === st).length;
+                    return (
+                      <button
+                        key={st}
+                        onClick={() => setFilterReportStatus(st)}
+                        className={`px-3 py-1 rounded-xl text-xs font-bold capitalize transition-all cursor-pointer flex items-center gap-1.5 ${
+                          filterReportStatus === st
+                            ? 'bg-gradient-to-r from-[#FF2E93] to-purple-600 text-white shadow-md shadow-pink-500/20'
+                            : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <span>{st}</span>
+                        <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                          filterReportStatus === st ? 'bg-black/40 text-white' : 'bg-white/10 text-slate-400'
+                        }`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="relative w-full md:w-80">
+                  <input
+                    type="text"
+                    value={searchReport}
+                    onChange={(e) => setSearchReport(e.target.value)}
+                    placeholder="Search issues, reporter, spot ID..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-pink-500"
+                  />
+                  <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500">
+                    <AppIcon name="search" size="xs" />
+                  </div>
+                  {searchReport && (
                     <button
-                      key={st}
-                      onClick={() => setFilterReportStatus(st)}
-                      className={`px-3 py-1 rounded-xl text-xs font-bold capitalize transition-colors cursor-pointer ${
-                        filterReportStatus === st ? 'bg-pink-600 text-white' : 'bg-white/5 text-slate-300 hover:bg-white/10'
-                      }`}
+                      onClick={() => setSearchReport('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer"
                     >
-                      {st}
+                      ×
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden">
+              {/* Reports & Issues Table */}
+              <div className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden shadow-xl">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-black/50 text-slate-400 uppercase text-[10px] font-bold border-b border-white/10">
                     <tr>
-                      <th className="p-3">Report ID</th>
-                      <th className="p-3">Reason & Details</th>
-                      <th className="p-3">Spot ID</th>
+                      <th className="p-3">Ticket / Type</th>
+                      <th className="p-3">User Issue Details</th>
+                      <th className="p-3">Scope / Target</th>
                       <th className="p-3">Reporter</th>
                       <th className="p-3">Status</th>
-                      <th className="p-3 text-right">Moderation Actions</th>
+                      <th className="p-3 text-right">Admin Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 font-medium">
                     {filteredReports.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="p-8 text-center text-slate-500">
-                          No reports match status filter.
+                          {searchReport.trim()
+                            ? 'No report tickets match your search query.'
+                            : 'No user reports or support tickets found.'}
                         </td>
                       </tr>
                     ) : (
-                      filteredReports.map((rep) => (
-                        <tr key={rep.id} className="hover:bg-white/5 transition-colors">
-                          <td className="p-3 font-mono font-bold text-white">{rep.id}</td>
-                          <td className="p-3">
-                            <div className="font-bold text-red-400 uppercase text-[11px]">{rep.reason}</div>
-                            {rep.details && <div className="text-[11px] text-slate-300 mt-0.5">{rep.details}</div>}
-                          </td>
-                          <td className="p-3 font-mono text-pink-300">{rep.spotId}</td>
-                          <td className="p-3 text-slate-400">{rep.reporterEmail || 'Anonymous User'}</td>
-                          <td className="p-3">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              rep.status === 'pending'
-                                ? 'bg-amber-500/20 text-amber-300 animate-pulse'
-                                : rep.status === 'resolved'
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : 'bg-slate-700 text-slate-300'
-                            }`}>
-                              {rep.status}
-                            </span>
-                          </td>
-                          <td className="p-3 text-right">
-                            {rep.status === 'pending' ? (
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  onClick={async () => {
-                                    await api.resolveReport(rep.id, 'hide_spot');
-                                    showToast('Report resolved & offending spot hidden.');
-                                    loadData();
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition-colors cursor-pointer"
+                      filteredReports.map((rep) => {
+                        const isSpotSpecific = rep.spotId && rep.spotId !== 'General';
+                        const targetSpot = isSpotSpecific ? spots.find((s) => s.id === rep.spotId) : null;
+                        const reportType = (rep as any).type || rep.reason || 'Issue';
+
+                        return (
+                          <tr key={rep.id} className="hover:bg-white/[0.03] transition-colors">
+                            {/* Ticket ID & Category Type */}
+                            <td className="p-3 align-top whitespace-nowrap">
+                              <div className="font-mono font-bold text-white text-[11px]">#{rep.id}</div>
+                              <span className={`inline-block mt-1 px-2 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider ${
+                                reportType === 'bug'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                  : reportType === 'help'
+                                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
+                                  : reportType === 'inappropriate'
+                                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                  : reportType === 'payment'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                              }`}>
+                                {reportType}
+                              </span>
+                              <div className="text-[10px] text-slate-500 mt-1">
+                                {new Date(rep.createdAt || Date.now()).toLocaleDateString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </div>
+                            </td>
+
+                            {/* User Issue & Details */}
+                            <td className="p-3 align-top max-w-sm sm:max-w-md">
+                              <div className="font-semibold text-white capitalize text-xs">
+                                {rep.reason ? rep.reason.replace(/_/g, ' ') : 'Issue Report'}
+                              </div>
+                              <div className="text-[11px] text-slate-300 mt-1 bg-black/30 p-2.5 rounded-xl border border-white/5 whitespace-pre-wrap break-words leading-relaxed">
+                                {rep.details || 'No additional explanation provided.'}
+                              </div>
+                            </td>
+
+                            {/* Scope Target / Spot */}
+                            <td className="p-3 align-top whitespace-nowrap">
+                              {isSpotSpecific ? (
+                                <div className="space-y-1">
+                                  <span className="font-mono text-pink-300 font-semibold text-[11px]">
+                                    {rep.spotId}
+                                  </span>
+                                  {targetSpot && (
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onSelectSpot(targetSpot);
+                                          onClose();
+                                        }}
+                                        className="px-2 py-0.5 rounded-lg bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/30 text-pink-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all"
+                                        title="Fly to this spot on canvas"
+                                      >
+                                        <AppIcon name="crosshair" size={10} />
+                                        <span>View Spot</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-400 text-[10px] font-semibold">
+                                  <span>🌐</span>
+                                  <span>Platform / General</span>
+                                </span>
+                              )}
+                            </td>
+
+                            {/* Reporter */}
+                            <td className="p-3 align-top whitespace-nowrap">
+                              {(rep as any).reporterUsername ? (
+                                <div className="font-bold text-white text-xs">
+                                  @{ (rep as any).reporterUsername }
+                                </div>
+                              ) : null}
+                              {rep.reporterEmail ? (
+                                <a
+                                  href={`mailto:${rep.reporterEmail}?subject=Regarding your SpotPop ticket #${rep.id}`}
+                                  className="text-[11px] text-cyan-400 hover:text-cyan-300 underline block mt-0.5"
+                                  title="Send email reply"
                                 >
-                                  Hide Spot
-                                </button>
+                                  {rep.reporterEmail}
+                                </a>
+                              ) : !(rep as any).reporterUsername ? (
+                                <span className="text-slate-500 text-[11px]">Anonymous User</span>
+                              ) : null}
+                            </td>
+
+                            {/* Status */}
+                            <td className="p-3 align-top whitespace-nowrap">
+                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                rep.status === 'pending'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse'
+                                  : rep.status === 'resolved'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-slate-700/50 text-slate-300 border border-slate-600/30'
+                              }`}>
+                                {rep.status}
+                              </span>
+                              {rep.reviewedBy && (
+                                <div className="text-[10px] text-slate-500 mt-1">
+                                  by {rep.reviewedBy}
+                                </div>
+                              )}
+                            </td>
+
+                            {/* Moderation / Admin Actions */}
+                            <td className="p-3 align-top text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                {rep.status === 'pending' && (
+                                  <>
+                                    {/* Resolve Action */}
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await api.resolveReport(rep.id, 'resolve');
+                                        showToast('Ticket marked as resolved.');
+                                        loadData();
+                                      }}
+                                      className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
+                                      title="Mark ticket as resolved"
+                                    >
+                                      <span>✓</span>
+                                      <span>Resolve</span>
+                                    </button>
+
+                                    {/* Hide Spot (if spot-specific) */}
+                                    {isSpotSpecific && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await api.resolveReport(rep.id, 'hide_spot');
+                                          showToast('Offending spot hidden & report resolved.');
+                                          loadData();
+                                          onRefreshSpots();
+                                        }}
+                                        className="px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition-colors cursor-pointer shadow-sm active:scale-95"
+                                        title="Hide offending spot from canvas"
+                                      >
+                                        Hide Spot
+                                      </button>
+                                    )}
+
+                                    {/* Dismiss */}
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await api.resolveReport(rep.id, 'dismiss');
+                                        showToast('Report ticket dismissed.');
+                                        loadData();
+                                      }}
+                                      className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-xs transition-colors cursor-pointer active:scale-95"
+                                      title="Dismiss without changes"
+                                    >
+                                      Dismiss
+                                    </button>
+                                  </>
+                                )}
+
+                                {/* Delete Report Action */}
                                 <button
-                                  onClick={async () => {
-                                    await api.resolveReport(rep.id, 'dismiss');
-                                    showToast('Report dismissed.');
-                                    loadData();
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-xs transition-colors cursor-pointer"
+                                  type="button"
+                                  onClick={() => handleDeleteReport(rep.id)}
+                                  className="p-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-100 border border-rose-500/20 transition-all cursor-pointer active:scale-95"
+                                  title="Permanently Delete Ticket"
+                                  aria-label="Delete Ticket"
                                 >
-                                  Dismiss
+                                  <AppIcon name="trash" size={12} />
                                 </button>
                               </div>
-                            ) : (
-                              <span className="text-[11px] text-slate-500 font-medium">Reviewed by {rep.reviewedBy || 'Admin'}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>

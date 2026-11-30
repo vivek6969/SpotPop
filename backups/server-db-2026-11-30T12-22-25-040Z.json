@@ -1,0 +1,4677 @@
+{
+  "users": [
+    {
+      "id": "usr_admin",
+      "email": "admin@spotpop.in",
+      "username": "admin",
+      "displayName": "SpotPop Admin",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+      "role": "admin",
+      "createdAt": "2026-11-01T00:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_spotpop_hero"
+      ]
+    },
+    {
+      "id": "usr_vivek",
+      "email": "vivek@spotpop.in",
+      "username": "vivek",
+      "displayName": "Vivek",
+      "avatarUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+      "role": "user",
+      "createdAt": "2026-11-03T09:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_vivek_polaroid"
+      ]
+    },
+    {
+      "id": "usr_riya",
+      "email": "riya@spotpop.in",
+      "username": "riya",
+      "displayName": "Riya",
+      "role": "user",
+      "createdAt": "2026-11-02T14:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_riya_kabir"
+      ]
+    },
+    {
+      "id": "usr_user1",
+      "email": "user1@spotpop.in",
+      "username": "user1",
+      "displayName": "User 1",
+      "avatarUrl": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80",
+      "role": "user",
+      "bio": "Test Account 1 • SpotPop Beta Explorer",
+      "createdAt": "2026-11-30T10:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_1796040849556_vqgs",
+        "sp_1796041284389_c58j"
+      ],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_user2",
+      "email": "user2@spotpop.in",
+      "username": "user2",
+      "displayName": "User 2",
+      "avatarUrl": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80",
+      "role": "user",
+      "bio": "Test Account 2 • Digital Art & Vibes",
+      "createdAt": "2026-11-30T10:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_1796041134603_qa7m",
+        "sp_1796041284433_js6l"
+      ],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_user3",
+      "email": "user3@spotpop.in",
+      "username": "user3",
+      "displayName": "User 3",
+      "avatarUrl": "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80",
+      "role": "user",
+      "bio": "Test Account 3 • Music & Beats Curator",
+      "createdAt": "2026-11-30T10:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_1796041284492_7jx7"
+      ],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_user4",
+      "email": "user4@spotpop.in",
+      "username": "user4",
+      "displayName": "User 4",
+      "avatarUrl": "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80",
+      "role": "user",
+      "bio": "Test Account 4 • Polaroid Collector",
+      "createdAt": "2026-11-30T10:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_1796041284575_7ddy"
+      ],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_user5",
+      "email": "user5@spotpop.in",
+      "username": "user5",
+      "displayName": "User 5",
+      "avatarUrl": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+      "role": "user",
+      "bio": "Test Account 5 • Neon Canvas Specialist",
+      "createdAt": "2026-11-30T10:00:00.000Z",
+      "ownedSpotIds": [
+        "sp_1796041286245_dwzj"
+      ],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_mira_c",
+      "username": "Mira_C",
+      "displayName": "Mira_C",
+      "isPrivate": true,
+      "bio": "Visual artist & pop creator 🌸 Friends-only pops. Follow to unlock!",
+      "role": "user",
+      "createdAt": "2026-11-30T11:33:29.230Z",
+      "ownedSpotIds": [],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_neotokio",
+      "username": "NeoTokio",
+      "displayName": "NeoTokio",
+      "isPrivate": true,
+      "bio": "Cyberpunk beats & midnight aesthetics 🌃",
+      "role": "user",
+      "createdAt": "2026-11-30T11:33:29.230Z",
+      "ownedSpotIds": [],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_simran_b",
+      "username": "Simran_B",
+      "displayName": "Simran_B",
+      "isPrivate": true,
+      "bio": "Design & coffee notes ☕ Follow to unlock!",
+      "role": "user",
+      "createdAt": "2026-11-30T11:33:29.230Z",
+      "ownedSpotIds": [],
+      "followersCount": 0,
+      "followingCount": 0
+    },
+    {
+      "id": "usr_no_email_test",
+      "username": "no_email_user",
+      "displayName": "No Email User",
+      "role": "user",
+      "createdAt": "2026-11-30T11:33:29.451Z",
+      "ownedSpotIds": []
+    }
+  ],
+  "spots": [
+    {
+      "id": "sp_spotpop_hero",
+      "ownerId": "usr_admin",
+      "creatorName": "SpotPop Team",
+      "slug": "spotpop-origin",
+      "tier": "big_pop",
+      "x": 0,
+      "y": 160,
+      "width": 290,
+      "height": 140,
+      "rotation": -2,
+      "shape": "graffiti",
+      "background": "linear-gradient(135deg, #FF1493, #FF007F)",
+      "content": {
+        "headline": "SPOTPOP",
+        "text": "CLAIM YOUR SPOT ON THE INTERNET",
+        "author": "SpotPop HQ",
+        "textColor": "#FFFFFF",
+        "fontFamily": "Permanent Marker",
+        "fontSize": 34,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_1",
+            "emojiOrIcon": "🎯",
+            "x": 20,
+            "y": 15,
+            "size": 28,
+            "rotation": -12
+          },
+          {
+            "id": "stk_2",
+            "emojiOrIcon": "✨",
+            "x": 245,
+            "y": 85,
+            "size": 24,
+            "rotation": 15
+          }
+        ],
+        "frameStyle": "neon",
+        "badge": "ORIGIN",
+        "connectedSpotIds": [
+          "sp_1796041284492_7jx7"
+        ]
+      },
+      "createdAt": "2026-11-01T10:00:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 14216,
+      "sharesCount": 3840,
+      "commentsCount": 0,
+      "likedUserIds": [
+        "usr_user2"
+      ],
+      "likesCount": 1,
+      "connectedSpotIds": [
+        "sp_1796041284492_7jx7"
+      ]
+    },
+    {
+      "id": "sp_riya_kabir",
+      "ownerId": "usr_riya",
+      "creatorName": "Riya & Kabir",
+      "slug": "riya-kabir-2024",
+      "tier": "mini_pop",
+      "x": -30,
+      "y": -377,
+      "width": 175,
+      "height": 175,
+      "rotation": 2.5,
+      "shape": "sticky",
+      "background": "#FF80BF",
+      "content": {
+        "headline": "Riya ♡ Kabir",
+        "text": "Since 2024 ♡",
+        "author": "Riya & Kabir",
+        "textColor": "#2E0854",
+        "fontFamily": "Caveat",
+        "fontSize": 28,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_heart",
+            "emojiOrIcon": "💖",
+            "x": 135,
+            "y": 20,
+            "size": 22,
+            "rotation": 10
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-02T14:22:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 3822,
+      "sharesCount": 910,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_vivek_polaroid",
+      "ownerId": "usr_vivek",
+      "creatorName": "Vivek",
+      "slug": "vivek-vibes",
+      "tier": "big_pop",
+      "x": -233,
+      "y": -161,
+      "width": 170,
+      "height": 210,
+      "rotation": -4,
+      "shape": "polaroid",
+      "background": "#FFFFFF",
+      "content": {
+        "headline": "Vivek ♡",
+        "text": "Living on the edge of the internet.",
+        "author": "Vivek",
+        "textColor": "#1A1A1A",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80",
+        "imageFit": "cover",
+        "stickers": [
+          {
+            "id": "stk_crown",
+            "emojiOrIcon": "👑",
+            "x": 18,
+            "y": 15,
+            "size": 30,
+            "rotation": -18
+          }
+        ],
+        "frameStyle": "tape",
+        "badge": "FEATURED"
+      },
+      "createdAt": "2026-11-03T09:15:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 8491,
+      "sharesCount": 2150,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_david_bubblegum",
+      "ownerId": "usr_artlover",
+      "creatorName": "Renaissance Pop",
+      "slug": "david-shades-bubblegum",
+      "tier": "big_pop",
+      "x": 169,
+      "y": -180,
+      "width": 170,
+      "height": 210,
+      "rotation": 3,
+      "shape": "classic",
+      "background": "#1F2438",
+      "borderColor": "#FF2E93",
+      "content": {
+        "headline": "Classics Never Die",
+        "text": "Chew bubblegum & conquer world.",
+        "author": "Florence Studio",
+        "textColor": "#FFFFFF",
+        "fontFamily": "Outfit",
+        "fontSize": 16,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=600&q=80",
+        "stickers": [
+          {
+            "id": "stk_glasses",
+            "emojiOrIcon": "🕶️",
+            "x": 80,
+            "y": 70,
+            "size": 38,
+            "rotation": 0
+          },
+          {
+            "id": "stk_bubble",
+            "emojiOrIcon": "🫧",
+            "x": 105,
+            "y": 95,
+            "size": 30,
+            "rotation": 0
+          },
+          {
+            "id": "stk_heart_8bit",
+            "emojiOrIcon": "❤️‍🔥",
+            "x": 130,
+            "y": 22,
+            "size": 26,
+            "rotation": 12
+          }
+        ],
+        "frameStyle": "washi"
+      },
+      "createdAt": "2026-11-02T19:40:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 9410,
+      "sharesCount": 3120,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_just_a_cat",
+      "ownerId": "usr_cat",
+      "creatorName": "Just a Cat",
+      "slug": "just-a-cat-glasses",
+      "tier": "big_pop",
+      "x": 244,
+      "y": 135,
+      "width": 170,
+      "height": 210,
+      "rotation": -3,
+      "shape": "polaroid",
+      "background": "#FFFFFF",
+      "content": {
+        "headline": "Just a Cat 😎",
+        "text": "Meow meow, no thoughts just treats.",
+        "author": "Captain Whiskers",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 18,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80",
+        "stickers": [
+          {
+            "id": "stk_glasses_cat",
+            "emojiOrIcon": "🕶️",
+            "x": 60,
+            "y": 55,
+            "size": 36,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-03T16:10:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 7121,
+      "sharesCount": 1980,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_naruto_forever",
+      "ownerId": "usr_aryan",
+      "creatorName": "Aryan",
+      "slug": "naruto-forever",
+      "tier": "mini_pop",
+      "x": -226,
+      "y": 151,
+      "width": 170,
+      "height": 160,
+      "rotation": -5,
+      "shape": "sticky",
+      "background": "#FFD700",
+      "content": {
+        "headline": "Naruto Forever! ♡",
+        "text": "Believe it! 🍥 Dattebayo!",
+        "author": "Aryan",
+        "textColor": "#5B2C00",
+        "fontFamily": "Caveat",
+        "fontSize": 26,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_ramen",
+            "emojiOrIcon": "🍥",
+            "x": 125,
+            "y": 18,
+            "size": 24,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-03T11:04:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 4501,
+      "sharesCount": 1230,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_ahmedabad",
+      "ownerId": "usr_pooja",
+      "creatorName": "Pooja",
+      "slug": "from-ahmedabad",
+      "tier": "mini_pop",
+      "x": 94,
+      "y": 11,
+      "width": 165,
+      "height": 165,
+      "rotation": 1,
+      "shape": "sticky",
+      "background": "#FFF8E7",
+      "content": {
+        "headline": "From Ahmedabad ♡",
+        "text": "Sabarmati sunset & chai vibes ☕",
+        "author": "Pooja",
+        "textColor": "#3A2E2B",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_chai",
+            "emojiOrIcon": "☕",
+            "x": 120,
+            "y": 110,
+            "size": 24,
+            "rotation": 8
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-03T13:45:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 3102,
+      "sharesCount": 840,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_good_vibes",
+      "ownerId": "usr_dev",
+      "creatorName": "Dev",
+      "slug": "good-vibes-only",
+      "tier": "mini_pop",
+      "x": 316,
+      "y": -31,
+      "width": 155,
+      "height": 155,
+      "rotation": 4,
+      "shape": "sticky",
+      "background": "#FFE066",
+      "content": {
+        "headline": "Good Vibes Only ✌️",
+        "text": "Stay hydrated & dream big!",
+        "author": "Dev",
+        "textColor": "#332700",
+        "fontFamily": "Caveat",
+        "fontSize": 25,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_peace",
+            "emojiOrIcon": "✌️",
+            "x": 115,
+            "y": 20,
+            "size": 22,
+            "rotation": 12
+          },
+          {
+            "id": "stk_sun",
+            "emojiOrIcon": "✨",
+            "x": 20,
+            "y": 110,
+            "size": 20,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-03T18:00:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 2900,
+      "sharesCount": 670,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_chasing_dreams",
+      "ownerId": "usr_sid",
+      "creatorName": "Siddharth",
+      "slug": "chasing-dreams",
+      "tier": "mini_pop",
+      "x": 410,
+      "y": -167,
+      "width": 170,
+      "height": 150,
+      "rotation": -2,
+      "shape": "sticky",
+      "background": "#FFB3BA",
+      "content": {
+        "headline": "Chasing Dreams... ♡",
+        "text": "Never let anyone dull your shine ✨",
+        "author": "Siddharth",
+        "textColor": "#4A1521",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_star",
+            "emojiOrIcon": "⭐",
+            "x": 130,
+            "y": 15,
+            "size": 22,
+            "rotation": 15
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-02T11:20:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 3450,
+      "sharesCount": 880,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_anime_art",
+      "ownerId": "usr_akira",
+      "creatorName": "Akira",
+      "slug": "anime-art-girl",
+      "tier": "big_pop",
+      "x": 412,
+      "y": 134,
+      "width": 170,
+      "height": 210,
+      "rotation": 2,
+      "shape": "classic",
+      "background": "#181424",
+      "content": {
+        "headline": "ART ♡",
+        "text": "Lo-fi beats to code and chill.",
+        "author": "Akira",
+        "textColor": "#FF7AC6",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=600&q=80",
+        "stickers": [
+          {
+            "id": "stk_hp",
+            "emojiOrIcon": "🎧",
+            "x": 20,
+            "y": 20,
+            "size": 28,
+            "rotation": -10
+          },
+          {
+            "id": "stk_game",
+            "emojiOrIcon": "🎮",
+            "x": 130,
+            "y": 165,
+            "size": 26,
+            "rotation": 10
+          }
+        ],
+        "frameStyle": "neon"
+      },
+      "createdAt": "2026-11-01T21:00:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 8201,
+      "sharesCount": 2400,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_doge_space",
+      "ownerId": "usr_crypto",
+      "creatorName": "Doge Cadet",
+      "slug": "doge-in-space",
+      "tier": "big_pop",
+      "x": -58,
+      "y": -10,
+      "width": 170,
+      "height": 210,
+      "rotation": -1,
+      "shape": "cutout",
+      "background": "#FFFAED",
+      "content": {
+        "headline": "Much Wow 🚀",
+        "text": "Such space, very internet.",
+        "author": "Doge Cadet",
+        "textColor": "#854D0E",
+        "fontFamily": "Outfit",
+        "fontSize": 16,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80",
+        "stickers": [
+          {
+            "id": "stk_rocket",
+            "emojiOrIcon": "🚀",
+            "x": 130,
+            "y": 15,
+            "size": 26,
+            "rotation": 25
+          },
+          {
+            "id": "stk_planet",
+            "emojiOrIcon": "🪐",
+            "x": 15,
+            "y": 140,
+            "size": 24,
+            "rotation": -10
+          }
+        ],
+        "frameStyle": "washi"
+      },
+      "createdAt": "2026-11-02T08:30:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 6401,
+      "sharesCount": 1890,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_sunset_polaroid",
+      "ownerId": "usr_tanvi",
+      "creatorName": "Tanvi",
+      "slug": "golden-sunset-couple",
+      "tier": "big_pop",
+      "x": -80,
+      "y": -204,
+      "width": 170,
+      "height": 210,
+      "rotation": 3,
+      "shape": "polaroid",
+      "background": "#FFFFFF",
+      "content": {
+        "headline": "Forever Dusk ♡",
+        "text": "Chasing horizons together.",
+        "author": "Tanvi",
+        "textColor": "#334155",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80",
+        "stickers": [
+          {
+            "id": "stk_sun_emoji",
+            "emojiOrIcon": "🌅",
+            "x": 125,
+            "y": 10,
+            "size": 20,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-03T17:15:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 5200,
+      "sharesCount": 1400,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_pepe_chill",
+      "ownerId": "usr_frog",
+      "creatorName": "Pepe",
+      "slug": "pepe-cool-chill",
+      "tier": "mini_pop",
+      "x": -375,
+      "y": 140,
+      "width": 160,
+      "height": 160,
+      "rotation": 4,
+      "shape": "sticky",
+      "background": "#9AE6B4",
+      "content": {
+        "headline": "Comfy Zone 🐸",
+        "text": "Feels good man.",
+        "author": "Pepe",
+        "textColor": "#1A4731",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_frog_glasses",
+            "emojiOrIcon": "🕶️",
+            "x": 55,
+            "y": 50,
+            "size": 34,
+            "rotation": 0
+          },
+          {
+            "id": "stk_leaf",
+            "emojiOrIcon": "🍃",
+            "x": 120,
+            "y": 120,
+            "size": 20,
+            "rotation": 10
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-02T22:00:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 4900,
+      "sharesCount": 1150,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_great_wave",
+      "ownerId": "usr_hokusai",
+      "creatorName": "Kanagawa Wave",
+      "slug": "the-great-wave",
+      "tier": "big_pop",
+      "x": -396,
+      "y": -80,
+      "width": 170,
+      "height": 210,
+      "rotation": -3,
+      "shape": "classic",
+      "background": "#0F172A",
+      "borderColor": "#38BDF8",
+      "content": {
+        "headline": "Ocean Power",
+        "text": "Riding every wave that comes.",
+        "author": "Hokusai Fan",
+        "textColor": "#BAE6FD",
+        "fontFamily": "Outfit",
+        "fontSize": 16,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=600&q=80",
+        "stickers": [
+          {
+            "id": "stk_wave_crown",
+            "emojiOrIcon": "👑",
+            "x": 15,
+            "y": 15,
+            "size": 24,
+            "rotation": -15
+          },
+          {
+            "id": "stk_water",
+            "emojiOrIcon": "🌊",
+            "x": 150,
+            "y": 145,
+            "size": 22,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "washi"
+      },
+      "createdAt": "2026-11-01T15:20:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 6701,
+      "sharesCount": 1720,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_retro_gamepad",
+      "ownerId": "usr_gamer",
+      "creatorName": "Rohan",
+      "slug": "retro-game-pad",
+      "tier": "mini_pop",
+      "x": -80,
+      "y": 287,
+      "width": 170,
+      "height": 120,
+      "rotation": 5,
+      "shape": "sticky",
+      "background": "#E2E8F0",
+      "content": {
+        "headline": "Player 1 🎮",
+        "text": "Insert coin to play!",
+        "author": "Rohan",
+        "textColor": "#334155",
+        "fontFamily": "Outfit",
+        "fontSize": 18,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_controller",
+            "emojiOrIcon": "🕹️",
+            "x": 120,
+            "y": 35,
+            "size": 26,
+            "rotation": 10
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-03T19:30:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 3801,
+      "sharesCount": 940,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_gengar_ghost",
+      "ownerId": "usr_ghost",
+      "creatorName": "Shadow",
+      "slug": "gengar-grin",
+      "tier": "mini_pop",
+      "x": -249,
+      "y": 1,
+      "width": 160,
+      "height": 150,
+      "rotation": -4,
+      "shape": "sticky",
+      "background": "#D6BCFA",
+      "content": {
+        "headline": "Spooky Good 👻",
+        "text": "Midnight mischief guaranteed.",
+        "author": "Shadow",
+        "textColor": "#44337A",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "stk_ghost_emoji",
+            "emojiOrIcon": "😈",
+            "x": 115,
+            "y": 15,
+            "size": 24,
+            "rotation": 12
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-02T23:15:00.000Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 4100,
+      "sharesCount": 1020,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_1",
+      "ownerId": "usr_demo_0",
+      "creatorName": "Pop_101",
+      "slug": "spot-101",
+      "tier": "mini_pop",
+      "x": 455,
+      "y": 0,
+      "width": 130,
+      "height": 130,
+      "rotation": -3.9,
+      "shape": "sticky",
+      "background": "#FEF08A",
+      "content": {
+        "headline": "Dream big ♡",
+        "text": "Spot #200",
+        "author": "Pop_101",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_0",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-30T07:33:29.004Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 100,
+      "sharesCount": 10,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_2",
+      "ownerId": "usr_demo_1",
+      "creatorName": "Pop_102",
+      "slug": "spot-102",
+      "tier": "mini_pop",
+      "x": 547,
+      "y": 193,
+      "width": 140,
+      "height": 140,
+      "rotation": 0.4,
+      "shape": "sticky",
+      "background": "#FDE047",
+      "content": {
+        "headline": "Code all night",
+        "text": "Spot #201",
+        "author": "Pop_102",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_1",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-30T03:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 116,
+      "sharesCount": 12,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_3",
+      "ownerId": "usr_demo_2",
+      "creatorName": "Pop_103",
+      "slug": "spot-103",
+      "tier": "mini_pop",
+      "x": 520,
+      "y": 420,
+      "width": 150,
+      "height": 130,
+      "rotation": 1.7,
+      "shape": "sticky",
+      "background": "#FECDD3",
+      "content": {
+        "headline": "Be kind always",
+        "text": "Spot #202",
+        "author": "Pop_103",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_2",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-29T23:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 131,
+      "sharesCount": 14,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_4",
+      "ownerId": "usr_demo_3",
+      "creatorName": "Pop_104",
+      "slug": "spot-104",
+      "tier": "mini_pop",
+      "x": 653,
+      "y": 291,
+      "width": 130,
+      "height": 140,
+      "rotation": 1.9,
+      "shape": "sticky",
+      "background": "#FBCFE8",
+      "content": {
+        "headline": "Mumbai to Delhi 🚂",
+        "text": "Spot #203",
+        "author": "Pop_104",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_3",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-29T19:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 147,
+      "sharesCount": 16,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_5",
+      "ownerId": "usr_demo_4",
+      "creatorName": "Pop_105",
+      "slug": "spot-105",
+      "tier": "mini_pop",
+      "x": 588,
+      "y": 557,
+      "width": 140,
+      "height": 130,
+      "rotation": -3,
+      "shape": "sticky",
+      "background": "#F5D0FE",
+      "content": {
+        "headline": "Coffee > Sleep ☕",
+        "text": "Spot #204",
+        "author": "Pop_105",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_4",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-29T15:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 161,
+      "sharesCount": 18,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_6",
+      "ownerId": "usr_demo_5",
+      "creatorName": "Pop_106",
+      "slug": "spot-106",
+      "tier": "mini_pop",
+      "x": 221,
+      "y": 432,
+      "width": 150,
+      "height": 140,
+      "rotation": -1.1,
+      "shape": "sticky",
+      "background": "#E9D5FF",
+      "content": {
+        "headline": "Just keep swimming",
+        "text": "Spot #205",
+        "author": "Pop_106",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_5",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-29T11:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 176,
+      "sharesCount": 20,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_7",
+      "ownerId": "usr_demo_6",
+      "creatorName": "Pop_107",
+      "slug": "spot-107",
+      "tier": "mini_pop",
+      "x": 384,
+      "y": 427,
+      "width": 130,
+      "height": 130,
+      "rotation": 1.4,
+      "shape": "sticky",
+      "background": "#DDD6FE",
+      "content": {
+        "headline": "Stay curious ✨",
+        "text": "Spot #206",
+        "author": "Pop_107",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_6",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-29T07:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 190,
+      "sharesCount": 22,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_8",
+      "ownerId": "usr_demo_7",
+      "creatorName": "Pop_108",
+      "slug": "spot-108",
+      "tier": "mini_pop",
+      "x": 241,
+      "y": 581,
+      "width": 140,
+      "height": 140,
+      "rotation": 0.6,
+      "shape": "sticky",
+      "background": "#C7D2FE",
+      "content": {
+        "headline": "Music is life 🎵",
+        "text": "Spot #207",
+        "author": "Pop_108",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_7",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-29T03:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 205,
+      "sharesCount": 24,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_9",
+      "ownerId": "usr_demo_8",
+      "creatorName": "Pop_109",
+      "slug": "spot-109",
+      "tier": "mini_pop",
+      "x": 39,
+      "y": 728,
+      "width": 150,
+      "height": 130,
+      "rotation": 1.7,
+      "shape": "sticky",
+      "background": "#BFDBFE",
+      "content": {
+        "headline": "Never give up!",
+        "text": "Spot #208",
+        "author": "Pop_109",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_8",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-28T23:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 220,
+      "sharesCount": 26,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_10",
+      "ownerId": "usr_demo_9",
+      "creatorName": "Pop_110",
+      "slug": "spot-110",
+      "tier": "mini_pop",
+      "x": 252,
+      "y": 776,
+      "width": 130,
+      "height": 140,
+      "rotation": 2.9,
+      "shape": "sticky",
+      "background": "#BAE6FD",
+      "content": {
+        "headline": "Sunny days ☀️",
+        "text": "Spot #209",
+        "author": "Pop_110",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_9",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-28T19:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 235,
+      "sharesCount": 28,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_11",
+      "ownerId": "usr_demo_0",
+      "creatorName": "Pop_111",
+      "slug": "spot-111",
+      "tier": "mini_pop",
+      "x": -13,
+      "y": 501,
+      "width": 140,
+      "height": 130,
+      "rotation": 1.4,
+      "shape": "sticky",
+      "background": "#A7F3D0",
+      "content": {
+        "headline": "Love you 3000",
+        "text": "Spot #210",
+        "author": "Pop_111",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_10",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-28T15:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 250,
+      "sharesCount": 30,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_12",
+      "ownerId": "usr_demo_1",
+      "creatorName": "Pop_112",
+      "slug": "spot-112",
+      "tier": "mini_pop",
+      "x": -190,
+      "y": 496,
+      "width": 150,
+      "height": 140,
+      "rotation": 3,
+      "shape": "sticky",
+      "background": "#BBF7D0",
+      "content": {
+        "headline": "Blink and you miss",
+        "text": "Spot #211",
+        "author": "Pop_112",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_11",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-28T11:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 267,
+      "sharesCount": 32,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_13",
+      "ownerId": "usr_demo_2",
+      "creatorName": "Pop_113",
+      "slug": "spot-113",
+      "tier": "mini_pop",
+      "x": -65,
+      "y": 617,
+      "width": 130,
+      "height": 130,
+      "rotation": -2.8,
+      "shape": "sticky",
+      "background": "#FED7AA",
+      "content": {
+        "headline": "Peace & calm 🌿",
+        "text": "Spot #212",
+        "author": "Pop_113",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_12",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-28T07:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 281,
+      "sharesCount": 34,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_14",
+      "ownerId": "usr_demo_3",
+      "creatorName": "Pop_114",
+      "slug": "spot-114",
+      "tier": "mini_pop",
+      "x": -297,
+      "y": 625,
+      "width": 140,
+      "height": 140,
+      "rotation": 2.1,
+      "shape": "sticky",
+      "background": "#FFEDD5",
+      "content": {
+        "headline": "Future is bright",
+        "text": "Spot #213",
+        "author": "Pop_114",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_13",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-28T03:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 297,
+      "sharesCount": 36,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_15",
+      "ownerId": "usr_demo_4",
+      "creatorName": "Pop_115",
+      "slug": "spot-115",
+      "tier": "mini_pop",
+      "x": -562,
+      "y": 563,
+      "width": 150,
+      "height": 130,
+      "rotation": -1.7,
+      "shape": "sticky",
+      "background": "#FFFFFF",
+      "content": {
+        "headline": "Keep smiling :)",
+        "text": "Spot #214",
+        "author": "Pop_115",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_14",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-27T23:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 311,
+      "sharesCount": 38,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_16",
+      "ownerId": "usr_demo_5",
+      "creatorName": "Pop_116",
+      "slug": "spot-116",
+      "tier": "mini_pop",
+      "x": -239,
+      "y": 413,
+      "width": 130,
+      "height": 140,
+      "rotation": 1.5,
+      "shape": "sticky",
+      "background": "#FEF08A",
+      "content": {
+        "headline": "Wild & free",
+        "text": "Spot #215",
+        "author": "Pop_116",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_15",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-27T19:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 325,
+      "sharesCount": 40,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_17",
+      "ownerId": "usr_demo_6",
+      "creatorName": "Pop_117",
+      "slug": "spot-117",
+      "tier": "mini_pop",
+      "x": -421,
+      "y": 360,
+      "width": 140,
+      "height": 130,
+      "rotation": 1.4,
+      "shape": "sticky",
+      "background": "#FDE047",
+      "content": {
+        "headline": "Pizza lover 🍕",
+        "text": "Spot #216",
+        "author": "Pop_117",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_16",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-27T15:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 340,
+      "sharesCount": 42,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_18",
+      "ownerId": "usr_demo_7",
+      "creatorName": "Pop_118",
+      "slug": "spot-118",
+      "tier": "mini_pop",
+      "x": -619,
+      "y": 239,
+      "width": 150,
+      "height": 140,
+      "rotation": -0.3,
+      "shape": "sticky",
+      "background": "#FECDD3",
+      "content": {
+        "headline": "Art is rebellion",
+        "text": "Spot #217",
+        "author": "Pop_118",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_17",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-27T11:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 355,
+      "sharesCount": 44,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_19",
+      "ownerId": "usr_demo_8",
+      "creatorName": "Pop_119",
+      "slug": "spot-119",
+      "tier": "mini_pop",
+      "x": -586,
+      "y": 426,
+      "width": 130,
+      "height": 130,
+      "rotation": -2.5,
+      "shape": "sticky",
+      "background": "#FBCFE8",
+      "content": {
+        "headline": "Gotta catch em all",
+        "text": "Spot #218",
+        "author": "Pop_119",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_18",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-27T07:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 371,
+      "sharesCount": 46,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_20",
+      "ownerId": "usr_demo_9",
+      "creatorName": "Pop_120",
+      "slug": "spot-120",
+      "tier": "mini_pop",
+      "x": -748,
+      "y": 222,
+      "width": 140,
+      "height": 140,
+      "rotation": 3.8,
+      "shape": "sticky",
+      "background": "#F5D0FE",
+      "content": {
+        "headline": "Travel more ✈️",
+        "text": "Spot #219",
+        "author": "Pop_120",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_19",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-27T03:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 385,
+      "sharesCount": 48,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_21",
+      "ownerId": "usr_demo_0",
+      "creatorName": "Pop_121",
+      "slug": "spot-121",
+      "tier": "mini_pop",
+      "x": -499,
+      "y": -25,
+      "width": 150,
+      "height": 130,
+      "rotation": 0.4,
+      "shape": "sticky",
+      "background": "#E9D5FF",
+      "content": {
+        "headline": "Breathe in, breathe out",
+        "text": "Spot #220",
+        "author": "Pop_121",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_20",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-26T23:33:29.006Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 400,
+      "sharesCount": 50,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_22",
+      "ownerId": "usr_demo_1",
+      "creatorName": "Pop_122",
+      "slug": "spot-122",
+      "tier": "mini_pop",
+      "x": -532,
+      "y": 113,
+      "width": 130,
+      "height": 140,
+      "rotation": -3.5,
+      "shape": "sticky",
+      "background": "#DDD6FE",
+      "content": {
+        "headline": "Good morning world!",
+        "text": "Spot #221",
+        "author": "Pop_122",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_21",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-26T19:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 416,
+      "sharesCount": 52,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_23",
+      "ownerId": "usr_demo_2",
+      "creatorName": "Pop_123",
+      "slug": "spot-123",
+      "tier": "mini_pop",
+      "x": -624,
+      "y": -82,
+      "width": 140,
+      "height": 130,
+      "rotation": 2.6,
+      "shape": "sticky",
+      "background": "#C7D2FE",
+      "content": {
+        "headline": "Hello SpotPop!",
+        "text": "Spot #222",
+        "author": "Pop_123",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_22",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-26T15:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 430,
+      "sharesCount": 54,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_24",
+      "ownerId": "usr_demo_3",
+      "creatorName": "Pop_124",
+      "slug": "spot-124",
+      "tier": "mini_pop",
+      "x": -648,
+      "y": -329,
+      "width": 150,
+      "height": 140,
+      "rotation": 0.1,
+      "shape": "sticky",
+      "background": "#BFDBFE",
+      "content": {
+        "headline": "Happy thoughts only",
+        "text": "Spot #223",
+        "author": "Pop_124",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_23",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-26T11:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 446,
+      "sharesCount": 56,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_25",
+      "ownerId": "usr_demo_4",
+      "creatorName": "Pop_125",
+      "slug": "spot-125",
+      "tier": "mini_pop",
+      "x": -804,
+      "y": -171,
+      "width": 130,
+      "height": 130,
+      "rotation": -3.9,
+      "shape": "sticky",
+      "background": "#BAE6FD",
+      "content": {
+        "headline": "Dream big ♡",
+        "text": "Spot #224",
+        "author": "Pop_125",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_24",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-26T07:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 461,
+      "sharesCount": 58,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_26",
+      "ownerId": "usr_demo_5",
+      "creatorName": "Pop_126",
+      "slug": "spot-126",
+      "tier": "mini_pop",
+      "x": -430,
+      "y": -263,
+      "width": 140,
+      "height": 140,
+      "rotation": 2.3,
+      "shape": "sticky",
+      "background": "#A7F3D0",
+      "content": {
+        "headline": "Code all night",
+        "text": "Spot #225",
+        "author": "Pop_126",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_25",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-26T03:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 475,
+      "sharesCount": 60,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_27",
+      "ownerId": "usr_demo_6",
+      "creatorName": "Pop_127",
+      "slug": "spot-127",
+      "tier": "mini_pop",
+      "x": -371,
+      "y": -457,
+      "width": 150,
+      "height": 130,
+      "rotation": -1.4,
+      "shape": "sticky",
+      "background": "#BBF7D0",
+      "content": {
+        "headline": "Be kind always",
+        "text": "Spot #226",
+        "author": "Pop_127",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_26",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-25T23:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 490,
+      "sharesCount": 62,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_28",
+      "ownerId": "usr_demo_7",
+      "creatorName": "Pop_128",
+      "slug": "spot-128",
+      "tier": "mini_pop",
+      "x": -511,
+      "y": -371,
+      "width": 130,
+      "height": 140,
+      "rotation": -2.3,
+      "shape": "sticky",
+      "background": "#FED7AA",
+      "content": {
+        "headline": "Mumbai to Delhi 🚂",
+        "text": "Spot #227",
+        "author": "Pop_128",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_27",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-25T19:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 507,
+      "sharesCount": 64,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_29",
+      "ownerId": "usr_demo_8",
+      "creatorName": "Pop_129",
+      "slug": "spot-129",
+      "tier": "mini_pop",
+      "x": -417,
+      "y": -606,
+      "width": 140,
+      "height": 130,
+      "rotation": 1.2,
+      "shape": "sticky",
+      "background": "#FFEDD5",
+      "content": {
+        "headline": "Coffee > Sleep ☕",
+        "text": "Spot #228",
+        "author": "Pop_129",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_28",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-25T15:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 521,
+      "sharesCount": 66,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_30",
+      "ownerId": "usr_demo_9",
+      "creatorName": "Pop_130",
+      "slug": "spot-130",
+      "tier": "mini_pop",
+      "x": -204,
+      "y": -757,
+      "width": 150,
+      "height": 140,
+      "rotation": 0.2,
+      "shape": "sticky",
+      "background": "#FFFFFF",
+      "content": {
+        "headline": "Just keep swimming",
+        "text": "Spot #229",
+        "author": "Pop_130",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_29",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-25T11:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 536,
+      "sharesCount": 68,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_31",
+      "ownerId": "usr_demo_0",
+      "creatorName": "Pop_131",
+      "slug": "spot-131",
+      "tier": "mini_pop",
+      "x": -241,
+      "y": -417,
+      "width": 130,
+      "height": 130,
+      "rotation": 3.5,
+      "shape": "sticky",
+      "background": "#FEF08A",
+      "content": {
+        "headline": "Stay curious ✨",
+        "text": "Spot #230",
+        "author": "Pop_131",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_30",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-25T07:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 550,
+      "sharesCount": 70,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_32",
+      "ownerId": "usr_demo_1",
+      "creatorName": "Pop_132",
+      "slug": "spot-132",
+      "tier": "mini_pop",
+      "x": -101,
+      "y": -542,
+      "width": 140,
+      "height": 140,
+      "rotation": -1,
+      "shape": "sticky",
+      "background": "#FDE047",
+      "content": {
+        "headline": "Music is life 🎵",
+        "text": "Spot #231",
+        "author": "Pop_132",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_31",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-25T03:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 566,
+      "sharesCount": 72,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_33",
+      "ownerId": "usr_demo_2",
+      "creatorName": "Pop_133",
+      "slug": "spot-133",
+      "tier": "mini_pop",
+      "x": 97,
+      "y": -620,
+      "width": 150,
+      "height": 130,
+      "rotation": -0.5,
+      "shape": "sticky",
+      "background": "#FECDD3",
+      "content": {
+        "headline": "Never give up!",
+        "text": "Spot #232",
+        "author": "Pop_133",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_32",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-24T23:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 580,
+      "sharesCount": 74,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_34",
+      "ownerId": "usr_demo_3",
+      "creatorName": "Pop_134",
+      "slug": "spot-134",
+      "tier": "mini_pop",
+      "x": -76,
+      "y": -722,
+      "width": 130,
+      "height": 140,
+      "rotation": -3.4,
+      "shape": "sticky",
+      "background": "#FBCFE8",
+      "content": {
+        "headline": "Sunny days ☀️",
+        "text": "Spot #233",
+        "author": "Pop_134",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_33",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-24T19:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 596,
+      "sharesCount": 76,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_35",
+      "ownerId": "usr_demo_4",
+      "creatorName": "Pop_135",
+      "slug": "spot-135",
+      "tier": "mini_pop",
+      "x": 187,
+      "y": -783,
+      "width": 140,
+      "height": 130,
+      "rotation": 2.2,
+      "shape": "sticky",
+      "background": "#F5D0FE",
+      "content": {
+        "headline": "Love you 3000",
+        "text": "Spot #234",
+        "author": "Pop_135",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_34",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-24T15:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 610,
+      "sharesCount": 78,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_36",
+      "ownerId": "usr_demo_5",
+      "creatorName": "Pop_136",
+      "slug": "spot-136",
+      "tier": "mini_pop",
+      "x": 258,
+      "y": -398,
+      "width": 150,
+      "height": 140,
+      "rotation": 2.2,
+      "shape": "sticky",
+      "background": "#E9D5FF",
+      "content": {
+        "headline": "Blink and you miss",
+        "text": "Spot #235",
+        "author": "Pop_136",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_35",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-24T11:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 625,
+      "sharesCount": 80,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_37",
+      "ownerId": "usr_demo_6",
+      "creatorName": "Pop_137",
+      "slug": "spot-137",
+      "tier": "mini_pop",
+      "x": 173,
+      "y": -533,
+      "width": 130,
+      "height": 130,
+      "rotation": 3.8,
+      "shape": "sticky",
+      "background": "#DDD6FE",
+      "content": {
+        "headline": "Peace & calm 🌿",
+        "text": "Spot #236",
+        "author": "Pop_137",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_36",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-24T07:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 641,
+      "sharesCount": 82,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_38",
+      "ownerId": "usr_demo_7",
+      "creatorName": "Pop_138",
+      "slug": "spot-138",
+      "tier": "mini_pop",
+      "x": 376,
+      "y": -491,
+      "width": 140,
+      "height": 140,
+      "rotation": 0.9,
+      "shape": "sticky",
+      "background": "#C7D2FE",
+      "content": {
+        "headline": "Future is bright",
+        "text": "Spot #237",
+        "author": "Pop_138",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_37",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-24T03:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 656,
+      "sharesCount": 84,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_39",
+      "ownerId": "usr_demo_8",
+      "creatorName": "Pop_139",
+      "slug": "spot-139",
+      "tier": "mini_pop",
+      "x": 600,
+      "y": -391,
+      "width": 150,
+      "height": 130,
+      "rotation": 1.8,
+      "shape": "sticky",
+      "background": "#BFDBFE",
+      "content": {
+        "headline": "Keep smiling :)",
+        "text": "Spot #238",
+        "author": "Pop_139",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_38",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-23T23:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 670,
+      "sharesCount": 86,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_40",
+      "ownerId": "usr_demo_9",
+      "creatorName": "Pop_140",
+      "slug": "spot-140",
+      "tier": "mini_pop",
+      "x": 542,
+      "y": -602,
+      "width": 130,
+      "height": 140,
+      "rotation": 1.8,
+      "shape": "sticky",
+      "background": "#BAE6FD",
+      "content": {
+        "headline": "Wild & free",
+        "text": "Spot #239",
+        "author": "Pop_140",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_39",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-23T19:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 686,
+      "sharesCount": 88,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_41",
+      "ownerId": "usr_demo_0",
+      "creatorName": "Pop_141",
+      "slug": "spot-141",
+      "tier": "mini_pop",
+      "x": 418,
+      "y": -227,
+      "width": 140,
+      "height": 130,
+      "rotation": 2.8,
+      "shape": "sticky",
+      "background": "#A7F3D0",
+      "content": {
+        "headline": "Pizza lover 🍕",
+        "text": "Spot #240",
+        "author": "Pop_141",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_40",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-23T15:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 700,
+      "sharesCount": 90,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_42",
+      "ownerId": "usr_demo_1",
+      "creatorName": "Pop_142",
+      "slug": "spot-142",
+      "tier": "mini_pop",
+      "x": 558,
+      "y": -89,
+      "width": 150,
+      "height": 140,
+      "rotation": 0.7,
+      "shape": "sticky",
+      "background": "#BBF7D0",
+      "content": {
+        "headline": "Art is rebellion",
+        "text": "Spot #241",
+        "author": "Pop_142",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_41",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-23T11:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 715,
+      "sharesCount": 92,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_43",
+      "ownerId": "usr_demo_2",
+      "creatorName": "Pop_143",
+      "slug": "spot-143",
+      "tier": "mini_pop",
+      "x": 600,
+      "y": -267,
+      "width": 130,
+      "height": 130,
+      "rotation": -1.4,
+      "shape": "sticky",
+      "background": "#FED7AA",
+      "content": {
+        "headline": "Gotta catch em all",
+        "text": "Spot #242",
+        "author": "Pop_143",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_42",
+            "emojiOrIcon": "♡",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-23T07:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 732,
+      "sharesCount": 94,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_44",
+      "ownerId": "usr_demo_3",
+      "creatorName": "Pop_144",
+      "slug": "spot-144",
+      "tier": "mini_pop",
+      "x": 737,
+      "y": -58,
+      "width": 140,
+      "height": 140,
+      "rotation": -2.9,
+      "shape": "sticky",
+      "background": "#FFEDD5",
+      "content": {
+        "headline": "Travel more ✈️",
+        "text": "Spot #243",
+        "author": "Pop_144",
+        "textColor": "#1E293B",
+        "fontFamily": "Outfit",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_43",
+            "emojiOrIcon": "✨",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "pin"
+      },
+      "createdAt": "2026-11-23T03:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 746,
+      "sharesCount": 96,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_bg_45",
+      "ownerId": "usr_demo_4",
+      "creatorName": "Pop_145",
+      "slug": "spot-145",
+      "tier": "mini_pop",
+      "x": 762,
+      "y": 203,
+      "width": 150,
+      "height": 130,
+      "rotation": -0.5,
+      "shape": "sticky",
+      "background": "#FFFFFF",
+      "content": {
+        "headline": "Breathe in, breathe out",
+        "text": "Spot #244",
+        "author": "Pop_145",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 20,
+        "alignment": "center",
+        "stickers": [
+          {
+            "id": "s_44",
+            "emojiOrIcon": "✌️",
+            "x": 100,
+            "y": 15,
+            "size": 18,
+            "rotation": 0
+          }
+        ],
+        "frameStyle": "tape"
+      },
+      "createdAt": "2026-11-22T23:33:29.007Z",
+      "status": "published",
+      "moderationStatus": "approved",
+      "viewsCount": 761,
+      "sharesCount": 98,
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796040849556_vqgs",
+      "ownerId": "usr_user1",
+      "creatorName": "user1",
+      "slug": "user1-2z5a",
+      "tier": "big_pop",
+      "tags": [],
+      "taggedUsers": [],
+      "connectedSpotIds": [],
+      "x": -650,
+      "y": -602,
+      "width": 170,
+      "height": 210,
+      "rotation": 0.1,
+      "shape": "polaroid",
+      "background": "#FFFFFF",
+      "content": {
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "headline": "",
+        "text": "",
+        "author": "",
+        "textColor": "#0F172A",
+        "fontFamily": "Caveat",
+        "fontSize": 22,
+        "textOpacity": 1,
+        "alignment": "center",
+        "imageUrl": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80",
+        "imageFit": "cover",
+        "photoOpacity": 1,
+        "photoZoom": 1,
+        "photoOffsetX": 0,
+        "photoOffsetY": 0,
+        "stickers": [
+          {
+            "id": "big_stk_1",
+            "emojiOrIcon": "💖",
+            "x": 125,
+            "y": 20,
+            "size": 28,
+            "rotation": -6,
+            "opacity": 1
+          },
+          {
+            "id": "big_stk_2",
+            "emojiOrIcon": "✨",
+            "x": 20,
+            "y": 20,
+            "size": 26,
+            "rotation": 12,
+            "opacity": 0.9
+          }
+        ],
+        "drawingOpacity": 1,
+        "frameStyle": "tape",
+        "photoAdjustments": {
+          "brightness": 0,
+          "contrast": 0,
+          "saturation": 0,
+          "exposure": 0,
+          "temperature": 0,
+          "tint": 0,
+          "hue": 0,
+          "blur": 0,
+          "blurType": "gaussian",
+          "sharpen": 0,
+          "vignette": 0,
+          "grain": 0,
+          "highlights": 0,
+          "shadows": 0,
+          "retouchSmooth": 0,
+          "blemishRemoval": 0
+        },
+        "layers": [],
+        "isCurvedText": false,
+        "letterSpacing": 0,
+        "badge": "NEW"
+      },
+      "createdAt": "2026-11-30T12:14:09.556Z",
+      "status": "published",
+      "visibility": "public",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 2,
+      "sharesCount": 0,
+      "orderId": "ord_1796040849545_4l5r",
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796041134603_qa7m",
+      "ownerId": "usr_user2",
+      "creatorName": "user2",
+      "slug": "user2-qpmw",
+      "tier": "big_pop",
+      "tags": [],
+      "taggedUsers": [],
+      "connectedSpotIds": [],
+      "x": 393,
+      "y": -834,
+      "width": 170,
+      "height": 210,
+      "rotation": 1.7,
+      "shape": "polaroid",
+      "background": "linear-gradient(135deg, #F59E0B, #FDE68A, #D97706)",
+      "content": {
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "headline": "",
+        "text": "",
+        "author": "",
+        "textColor": "#3E2723",
+        "fontFamily": "Caveat",
+        "fontSize": 22,
+        "textOpacity": 1,
+        "alignment": "center",
+        "imageUrl": "/uploads/images/e6ac0747be70d9ca/animated.gif",
+        "imageFit": "cover",
+        "photoOpacity": 1,
+        "photoZoom": 1,
+        "photoOffsetX": 0,
+        "photoOffsetY": 0,
+        "stickers": [],
+        "drawingOpacity": 1,
+        "frameStyle": "golden_ribbon",
+        "photoAdjustments": {
+          "brightness": 0,
+          "contrast": 0,
+          "saturation": 0,
+          "exposure": 0,
+          "temperature": 0,
+          "tint": 0,
+          "hue": 0,
+          "blur": 0,
+          "blurType": "gaussian",
+          "sharpen": 0,
+          "vignette": 0,
+          "grain": 0,
+          "highlights": 0,
+          "shadows": 0,
+          "retouchSmooth": 0,
+          "blemishRemoval": 0,
+          "faceGlow": 100
+        },
+        "layers": [],
+        "isCurvedText": false,
+        "letterSpacing": 0,
+        "badge": "NEW"
+      },
+      "createdAt": "2026-11-30T12:18:54.603Z",
+      "status": "published",
+      "visibility": "public",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 1,
+      "sharesCount": 0,
+      "orderId": "ord_1796041134591_i21j",
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796041284389_c58j",
+      "ownerId": "usr_user1",
+      "creatorName": "user1",
+      "slug": "user1-16md",
+      "tier": "mini_pop",
+      "title": "Mini Pop Headline Test",
+      "tags": [],
+      "taggedUsers": [],
+      "connectedSpotIds": [],
+      "x": 821,
+      "y": -324,
+      "width": 170,
+      "height": 170,
+      "rotation": 2.7,
+      "shape": "sticky",
+      "background": "#FEF08A",
+      "content": {
+        "headline": "Mini Pop Headline Test",
+        "text": "This is a mini sticky note pop with custom typography and stickers.",
+        "author": "user1",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "textColor": "#1E293B",
+        "textOpacity": 0.9,
+        "alignment": "center",
+        "frameStyle": "tape",
+        "stickers": [
+          {
+            "id": "stk_1",
+            "emojiOrIcon": "✨",
+            "x": 20,
+            "y": 30,
+            "size": 24,
+            "rotation": 5,
+            "opacity": 1
+          },
+          {
+            "id": "stk_2",
+            "emojiOrIcon": "💖",
+            "x": 120,
+            "y": 30,
+            "size": 28,
+            "rotation": -10,
+            "opacity": 0.9
+          },
+          {
+            "id": "stk_3",
+            "emojiOrIcon": "🔥",
+            "x": 70,
+            "y": 130,
+            "size": 22,
+            "rotation": 0,
+            "opacity": 1
+          }
+        ],
+        "drawingData": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "drawingOpacity": 0.8,
+        "title": "Mini Pop Headline Test",
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "imageFit": "cover",
+        "photoOpacity": 1,
+        "photoZoom": 1,
+        "photoOffsetX": 0,
+        "photoOffsetY": 0,
+        "badge": "NEW",
+        "layers": [],
+        "isCurvedText": false,
+        "letterSpacing": 0
+      },
+      "createdAt": "2026-11-30T12:21:24.390Z",
+      "status": "published",
+      "visibility": "friends_only",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 1,
+      "sharesCount": 0,
+      "orderId": "ord_1796041284379_n39l",
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796041284433_js6l",
+      "ownerId": "usr_user2",
+      "creatorName": "user2",
+      "slug": "user2-463o",
+      "tier": "big_pop",
+      "title": "Big Pop Masterpiece",
+      "description": "A test Big Pop with all studios exercised #art #spotpop @user1",
+      "tags": [
+        "art",
+        "spotpop"
+      ],
+      "taggedUsers": [
+        "user1"
+      ],
+      "connectedSpotIds": [],
+      "x": 466,
+      "y": 787,
+      "width": 170,
+      "height": 210,
+      "rotation": -1.2,
+      "shape": "polaroid",
+      "background": "#0F172A",
+      "content": {
+        "headline": "Big Pop Masterpiece",
+        "text": "Detailed description of the Big Pop.",
+        "author": "user2",
+        "imageUrl": "https://images.unsplash.com/photo-1518791841217-8f162f1e1131",
+        "imageFit": "cover",
+        "photoZoom": 1.25,
+        "photoOffsetX": 10,
+        "photoOffsetY": -8,
+        "photoOpacity": 0.95,
+        "photoAdjustments": {
+          "brightness": 10,
+          "contrast": 15,
+          "saturation": 20,
+          "blur": 1,
+          "vignette": 12
+        },
+        "audio": {
+          "id": "aud_1796041284415",
+          "url": "https://storage.spotpop.app/audio/test_voice.webm",
+          "duration": 12.5,
+          "type": "voice",
+          "mimeType": "audio/webm"
+        },
+        "stickers": [
+          {
+            "id": "stk_big_0",
+            "emojiOrIcon": "✨",
+            "x": 10,
+            "y": 10,
+            "size": 20,
+            "rotation": 0,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_1",
+            "emojiOrIcon": "🔥",
+            "x": 35,
+            "y": 10,
+            "size": 20,
+            "rotation": 7,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_2",
+            "emojiOrIcon": "✨",
+            "x": 60,
+            "y": 10,
+            "size": 20,
+            "rotation": 14,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_3",
+            "emojiOrIcon": "🔥",
+            "x": 85,
+            "y": 10,
+            "size": 20,
+            "rotation": 21,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_4",
+            "emojiOrIcon": "✨",
+            "x": 110,
+            "y": 10,
+            "size": 20,
+            "rotation": 28,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_5",
+            "emojiOrIcon": "🔥",
+            "x": 10,
+            "y": 45,
+            "size": 20,
+            "rotation": 35,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_6",
+            "emojiOrIcon": "✨",
+            "x": 35,
+            "y": 45,
+            "size": 20,
+            "rotation": 42,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_7",
+            "emojiOrIcon": "🔥",
+            "x": 60,
+            "y": 45,
+            "size": 20,
+            "rotation": 49,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_8",
+            "emojiOrIcon": "✨",
+            "x": 85,
+            "y": 45,
+            "size": 20,
+            "rotation": 56,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_9",
+            "emojiOrIcon": "🔥",
+            "x": 110,
+            "y": 45,
+            "size": 20,
+            "rotation": 63,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_10",
+            "emojiOrIcon": "✨",
+            "x": 10,
+            "y": 80,
+            "size": 20,
+            "rotation": 70,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_11",
+            "emojiOrIcon": "🔥",
+            "x": 35,
+            "y": 80,
+            "size": 20,
+            "rotation": 77,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_12",
+            "emojiOrIcon": "✨",
+            "x": 60,
+            "y": 80,
+            "size": 20,
+            "rotation": 84,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_13",
+            "emojiOrIcon": "🔥",
+            "x": 85,
+            "y": 80,
+            "size": 20,
+            "rotation": 91,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_14",
+            "emojiOrIcon": "✨",
+            "x": 110,
+            "y": 80,
+            "size": 20,
+            "rotation": 98,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_15",
+            "emojiOrIcon": "🔥",
+            "x": 10,
+            "y": 115,
+            "size": 20,
+            "rotation": 105,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_16",
+            "emojiOrIcon": "✨",
+            "x": 35,
+            "y": 115,
+            "size": 20,
+            "rotation": 112,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_17",
+            "emojiOrIcon": "🔥",
+            "x": 60,
+            "y": 115,
+            "size": 20,
+            "rotation": 119,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_18",
+            "emojiOrIcon": "✨",
+            "x": 85,
+            "y": 115,
+            "size": 20,
+            "rotation": 126,
+            "opacity": 1
+          },
+          {
+            "id": "stk_big_19",
+            "emojiOrIcon": "🔥",
+            "x": 110,
+            "y": 115,
+            "size": 20,
+            "rotation": 133,
+            "opacity": 1
+          }
+        ],
+        "drawingData": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "drawingOpacity": 0.9,
+        "frameStyle": "polaroid",
+        "layers": [
+          {
+            "id": "layer_1",
+            "type": "image",
+            "name": "Main Photo",
+            "content": "https://images.unsplash.com/photo-1518791841217-8f162f1e1131",
+            "x": 10,
+            "y": 10,
+            "width": 150,
+            "height": 150,
+            "rotation": 0,
+            "opacity": 1,
+            "blendMode": "normal",
+            "locked": false,
+            "visible": true
+          },
+          {
+            "id": "layer_2",
+            "type": "text",
+            "name": "Watermark",
+            "content": "@user2",
+            "x": 20,
+            "y": 180,
+            "width": 100,
+            "height": 20,
+            "rotation": 0,
+            "opacity": 0.8,
+            "blendMode": "normal",
+            "locked": false,
+            "visible": true
+          }
+        ],
+        "title": "Big Pop Masterpiece",
+        "description": "A test Big Pop with all studios exercised #art #spotpop @user1",
+        "tags": [
+          "art",
+          "spotpop"
+        ],
+        "taggedUsers": [
+          "user1"
+        ],
+        "connectedSpotIds": [],
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "textOpacity": 1,
+        "alignment": "center",
+        "badge": "NEW",
+        "isCurvedText": false,
+        "letterSpacing": 0
+      },
+      "createdAt": "2026-11-30T12:21:24.434Z",
+      "status": "published",
+      "visibility": "public",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 1,
+      "sharesCount": 0,
+      "orderId": "ord_1796041284422_m1fa",
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796041284492_7jx7",
+      "ownerId": "usr_user3",
+      "creatorName": "user3",
+      "slug": "user3-l7md",
+      "tier": "mini_pop",
+      "title": "Chained Pop Link",
+      "tags": [],
+      "taggedUsers": [],
+      "connectedSpotIds": [
+        "sp_spotpop_hero"
+      ],
+      "x": -213,
+      "y": 834,
+      "width": 170,
+      "height": 170,
+      "rotation": -0.2,
+      "shape": "sticky",
+      "background": "#FFF8E7",
+      "content": {
+        "headline": "Chained Pop Link",
+        "connectedSpotIds": [
+          "sp_spotpop_hero"
+        ],
+        "title": "Chained Pop Link",
+        "tags": [],
+        "taggedUsers": [],
+        "text": "",
+        "author": "user3",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "textOpacity": 1,
+        "alignment": "center",
+        "imageFit": "cover",
+        "photoOpacity": 1,
+        "photoZoom": 1,
+        "photoOffsetX": 0,
+        "photoOffsetY": 0,
+        "stickers": [],
+        "drawingOpacity": 1,
+        "frameStyle": "tape",
+        "badge": "NEW",
+        "layers": [],
+        "isCurvedText": false,
+        "letterSpacing": 0
+      },
+      "createdAt": "2026-11-30T12:21:24.492Z",
+      "status": "published",
+      "visibility": "public",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 1,
+      "sharesCount": 0,
+      "orderId": "ord_1796041284482_h20e",
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796041284575_7ddy",
+      "ownerId": "usr_user4",
+      "creatorName": "user4",
+      "slug": "user4-jdkk",
+      "tier": "mini_pop",
+      "title": "Claim Next to @SpotPop Team",
+      "tags": [],
+      "taggedUsers": [],
+      "connectedSpotIds": [],
+      "x": -434,
+      "y": -846,
+      "width": 170,
+      "height": 170,
+      "rotation": 0.8,
+      "shape": "sticky",
+      "background": "#FFF8E7",
+      "content": {
+        "headline": "Claim Next to @SpotPop Team",
+        "nearSpotId": "sp_spotpop_hero",
+        "title": "Claim Next to @SpotPop Team",
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "text": "",
+        "author": "user4",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "textOpacity": 1,
+        "alignment": "center",
+        "imageFit": "cover",
+        "photoOpacity": 1,
+        "photoZoom": 1,
+        "photoOffsetX": 0,
+        "photoOffsetY": 0,
+        "stickers": [],
+        "drawingOpacity": 1,
+        "frameStyle": "tape",
+        "badge": "NEW",
+        "layers": [],
+        "isCurvedText": false,
+        "letterSpacing": 0
+      },
+      "createdAt": "2026-11-30T12:21:24.576Z",
+      "status": "published",
+      "visibility": "public",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 1,
+      "sharesCount": 0,
+      "orderId": "ord_1796041284561_mgjn",
+      "commentsCount": 0
+    },
+    {
+      "id": "sp_1796041286245_dwzj",
+      "ownerId": "usr_user5",
+      "creatorName": "user5",
+      "slug": "user5-r1mf",
+      "tier": "mini_pop",
+      "title": "Edited and Updated Headline",
+      "tags": [],
+      "taggedUsers": [],
+      "connectedSpotIds": [],
+      "x": 937,
+      "y": -77,
+      "width": 170,
+      "height": 170,
+      "rotation": 0.4,
+      "shape": "sticky",
+      "background": "#38BDF8",
+      "content": {
+        "headline": "Edited and Updated Headline",
+        "title": "Original Headline",
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "text": "Newly edited body text",
+        "author": "user5",
+        "textColor": "#1E293B",
+        "fontFamily": "Caveat",
+        "fontSize": 24,
+        "textOpacity": 1,
+        "alignment": "center",
+        "imageFit": "cover",
+        "photoOpacity": 1,
+        "photoZoom": 1,
+        "photoOffsetX": 0,
+        "photoOffsetY": 0,
+        "stickers": [
+          {
+            "id": "stk_new",
+            "emojiOrIcon": "🚀",
+            "x": 50,
+            "y": 50,
+            "size": 30,
+            "rotation": 15,
+            "opacity": 1
+          }
+        ],
+        "drawingOpacity": 1,
+        "frameStyle": "tape",
+        "badge": "NEW",
+        "layers": [],
+        "isCurvedText": false,
+        "letterSpacing": 0
+      },
+      "createdAt": "2026-11-30T12:21:26.245Z",
+      "status": "published",
+      "visibility": "public",
+      "allowComments": true,
+      "moderationStatus": "approved",
+      "viewsCount": 1,
+      "sharesCount": 0,
+      "orderId": "ord_1796041286236_263d",
+      "commentsCount": 0
+    }
+  ],
+  "orders": [
+    {
+      "id": "ord_1796040659113_51jd",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_H7FSGY3P_1796040659113",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #1",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_1"
+      },
+      "createdAt": "2026-11-30T12:10:59.113Z",
+      "razorpayPaymentId": "pay_1796040659114_1",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659152_c32s",
+      "paidAt": "2026-11-30T12:10:59.157Z"
+    },
+    {
+      "id": "ord_1796040659117_r27p",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_08IN7WH2_1796040659117",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #0",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_0"
+      },
+      "createdAt": "2026-11-30T12:10:59.117Z",
+      "razorpayPaymentId": "pay_1796040659119_0",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659162_0t5c",
+      "paidAt": "2026-11-30T12:10:59.168Z"
+    },
+    {
+      "id": "ord_1796040659120_3nns",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_IDDAEO6G_1796040659120",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #2",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_2"
+      },
+      "createdAt": "2026-11-30T12:10:59.120Z",
+      "razorpayPaymentId": "pay_1796040659122_2",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659172_lid1",
+      "paidAt": "2026-11-30T12:10:59.177Z"
+    },
+    {
+      "id": "ord_1796040659124_z6v8",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_DX4M804H_1796040659124",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #3",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_3"
+      },
+      "createdAt": "2026-11-30T12:10:59.124Z",
+      "razorpayPaymentId": "pay_1796040659126_3",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659181_qx7c",
+      "paidAt": "2026-11-30T12:10:59.188Z"
+    },
+    {
+      "id": "ord_1796040659128_dhnq",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_OQK21UH0_1796040659128",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #4",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_4"
+      },
+      "createdAt": "2026-11-30T12:10:59.128Z",
+      "razorpayPaymentId": "pay_1796040659129_4",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659192_4pwv",
+      "paidAt": "2026-11-30T12:10:59.197Z"
+    },
+    {
+      "id": "ord_1796040659131_s2dn",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_MWVIJL53_1796040659131",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #5",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_5"
+      },
+      "createdAt": "2026-11-30T12:10:59.131Z",
+      "razorpayPaymentId": "pay_1796040659132_5",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659201_3f9m",
+      "paidAt": "2026-11-30T12:10:59.207Z"
+    },
+    {
+      "id": "ord_1796040659134_obb5",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_8R77CUHF_1796040659134",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #6",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_6"
+      },
+      "createdAt": "2026-11-30T12:10:59.135Z",
+      "razorpayPaymentId": "pay_1796040659137_6",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659211_n846",
+      "paidAt": "2026-11-30T12:10:59.217Z"
+    },
+    {
+      "id": "ord_1796040659138_cjiz",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_EGQBP7VQ_1796040659138",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #7",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_7"
+      },
+      "createdAt": "2026-11-30T12:10:59.138Z",
+      "razorpayPaymentId": "pay_1796040659141_7",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659221_jcdm",
+      "paidAt": "2026-11-30T12:10:59.227Z"
+    },
+    {
+      "id": "ord_1796040659143_njvu",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_1WUJ8LIF_1796040659143",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #8",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_8"
+      },
+      "createdAt": "2026-11-30T12:10:59.143Z",
+      "razorpayPaymentId": "pay_1796040659144_8",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659233_69vf",
+      "paidAt": "2026-11-30T12:10:59.238Z"
+    },
+    {
+      "id": "ord_1796040659146_zfga",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_YGVJFO80_1796040659146",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #9",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_9"
+      },
+      "createdAt": "2026-11-30T12:10:59.146Z",
+      "razorpayPaymentId": "pay_1796040659147_9",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040659242_ti8m",
+      "paidAt": "2026-11-30T12:10:59.248Z"
+    },
+    {
+      "id": "ord_1796040683541_4ffv",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_GQZMV2HD_1796040683541",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #0",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_0"
+      },
+      "createdAt": "2026-11-30T12:11:23.541Z",
+      "razorpayPaymentId": "pay_1796040683550_0",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683596_n795",
+      "paidAt": "2026-11-30T12:11:23.608Z"
+    },
+    {
+      "id": "ord_1796040683545_oo5y",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_2G5QXCDM_1796040683545",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #1",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_1"
+      },
+      "createdAt": "2026-11-30T12:11:23.545Z",
+      "razorpayPaymentId": "pay_1796040683551_1",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683650_5vs8",
+      "paidAt": "2026-11-30T12:11:23.657Z"
+    },
+    {
+      "id": "ord_1796040683548_y2ck",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_82MRYAIJ_1796040683548",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #2",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_2"
+      },
+      "createdAt": "2026-11-30T12:11:23.549Z",
+      "razorpayPaymentId": "pay_1796040683554_2",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683614_uylx",
+      "paidAt": "2026-11-30T12:11:23.632Z"
+    },
+    {
+      "id": "ord_1796040683552_47tw",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_3JDMKOEP_1796040683552",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #3",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_3"
+      },
+      "createdAt": "2026-11-30T12:11:23.552Z",
+      "razorpayPaymentId": "pay_1796040683556_3",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683636_311i",
+      "paidAt": "2026-11-30T12:11:23.645Z"
+    },
+    {
+      "id": "ord_1796040683555_q44d",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_K013OP7W_1796040683555",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #4",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_4"
+      },
+      "createdAt": "2026-11-30T12:11:23.555Z",
+      "razorpayPaymentId": "pay_1796040683560_4",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683663_j3j3",
+      "paidAt": "2026-11-30T12:11:23.669Z"
+    },
+    {
+      "id": "ord_1796040683559_62c6",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_VL860C5Z_1796040683559",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #5",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_5"
+      },
+      "createdAt": "2026-11-30T12:11:23.559Z",
+      "razorpayPaymentId": "pay_1796040683563_5",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683690_kcbh",
+      "paidAt": "2026-11-30T12:11:23.698Z"
+    },
+    {
+      "id": "ord_1796040683565_qe8a",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_IQ9RDXXU_1796040683565",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #6",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_6"
+      },
+      "createdAt": "2026-11-30T12:11:23.565Z",
+      "razorpayPaymentId": "pay_1796040683570_6",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683702_qewy",
+      "paidAt": "2026-11-30T12:11:23.710Z"
+    },
+    {
+      "id": "ord_1796040683570_zp56",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_2JGCF3YN_1796040683570",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #7",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_7"
+      },
+      "createdAt": "2026-11-30T12:11:23.570Z",
+      "razorpayPaymentId": "pay_1796040683577_7",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683715_l22g",
+      "paidAt": "2026-11-30T12:11:23.725Z"
+    },
+    {
+      "id": "ord_1796040683576_o57i",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_9BCKXXOQ_1796040683576",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #8",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_8"
+      },
+      "createdAt": "2026-11-30T12:11:23.576Z",
+      "razorpayPaymentId": "pay_1796040683582_8",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683729_wu5n",
+      "paidAt": "2026-11-30T12:11:23.739Z"
+    },
+    {
+      "id": "ord_1796040683582_dm0r",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_WPIWMPP8_1796040683582",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #9",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_9"
+      },
+      "createdAt": "2026-11-30T12:11:23.582Z",
+      "razorpayPaymentId": "pay_1796040683587_9",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040683745_l7xk",
+      "paidAt": "2026-11-30T12:11:23.756Z"
+    },
+    {
+      "id": "ord_1796040753724_f161",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_3X1DIG3D_1796040753724",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #1",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_1"
+      },
+      "createdAt": "2026-11-30T12:12:33.724Z",
+      "razorpayPaymentId": "pay_1796040753736_1",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040753855_xdnm",
+      "paidAt": "2026-11-30T12:12:33.874Z"
+    },
+    {
+      "id": "ord_1796040753736_4x5u",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_KBN59WUS_1796040753736",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #0",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_0"
+      },
+      "createdAt": "2026-11-30T12:12:33.736Z",
+      "razorpayPaymentId": "pay_1796040753749_0",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040753890_5mm7",
+      "paidAt": "2026-11-30T12:12:33.900Z"
+    },
+    {
+      "id": "ord_1796040753751_gc0a",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_KUFKS73T_1796040753751",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #2",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_2"
+      },
+      "createdAt": "2026-11-30T12:12:33.752Z",
+      "razorpayPaymentId": "pay_1796040753759_2",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040753914_8078",
+      "paidAt": "2026-11-30T12:12:33.934Z"
+    },
+    {
+      "id": "ord_1796040753761_htsb",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_T1JNLSFG_1796040753761",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #3",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_3"
+      },
+      "createdAt": "2026-11-30T12:12:33.761Z",
+      "razorpayPaymentId": "pay_1796040753767_3",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040753943_3ne7",
+      "paidAt": "2026-11-30T12:12:33.954Z"
+    },
+    {
+      "id": "ord_1796040753768_7saj",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_SJ3YV7VX_1796040753768",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #4",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_4"
+      },
+      "createdAt": "2026-11-30T12:12:33.768Z",
+      "razorpayPaymentId": "pay_1796040753799_4",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040753959_9g9q",
+      "paidAt": "2026-11-30T12:12:33.972Z"
+    },
+    {
+      "id": "ord_1796040753799_riei",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_974QGROD_1796040753799",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #5",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_5"
+      },
+      "createdAt": "2026-11-30T12:12:33.799Z",
+      "razorpayPaymentId": "pay_1796040753802_5",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040753987_oxi4",
+      "paidAt": "2026-11-30T12:12:34.025Z"
+    },
+    {
+      "id": "ord_1796040753812_66mm",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_I9STO0PC_1796040753812",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #6",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_6"
+      },
+      "createdAt": "2026-11-30T12:12:33.812Z",
+      "razorpayPaymentId": "pay_1796040753826_6",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040754038_eizf",
+      "paidAt": "2026-11-30T12:12:34.054Z"
+    },
+    {
+      "id": "ord_1796040753827_ajoc",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_5CTP51NI_1796040753827",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #7",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_7"
+      },
+      "createdAt": "2026-11-30T12:12:33.827Z",
+      "razorpayPaymentId": "pay_1796040753831_7",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040754065_2ml6",
+      "paidAt": "2026-11-30T12:12:34.100Z"
+    },
+    {
+      "id": "ord_1796040753832_liuo",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_0CNRXNYM_1796040753832",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #8",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_8"
+      },
+      "createdAt": "2026-11-30T12:12:33.832Z",
+      "razorpayPaymentId": "pay_1796040753841_8",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040754114_za7z",
+      "paidAt": "2026-11-30T12:12:34.134Z"
+    },
+    {
+      "id": "ord_1796040753841_u4z3",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_A81YSBTC_1796040753841",
+      "spotDraft": {
+        "headline": "Live Concurrent Pop #9",
+        "shape": "sticky",
+        "backgroundColor": "#FFF8E7",
+        "creatorName": "LiveTestUser_9"
+      },
+      "createdAt": "2026-11-30T12:12:33.841Z",
+      "razorpayPaymentId": "pay_1796040753854_9",
+      "razorpaySignature": "simulated_test_pass",
+      "allocatedSpotId": "sp_1796040754156_kzrl",
+      "paidAt": "2026-11-30T12:12:34.173Z"
+    },
+    {
+      "id": "ord_1796040849545_4l5r",
+      "userId": "usr_user1",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_6780RV5M_1796040849545",
+      "spotDraft": {
+        "shape": "polaroid",
+        "background": "#FFFFFF",
+        "creatorName": "user1",
+        "allowComments": true,
+        "visibility": "public",
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "nearSpotId": "sp_just_a_cat",
+        "content": {
+          "tags": [],
+          "taggedUsers": [],
+          "connectedSpotIds": [],
+          "headline": "",
+          "text": "",
+          "author": "",
+          "textColor": "#0F172A",
+          "fontFamily": "Caveat",
+          "fontSize": 22,
+          "textOpacity": 1,
+          "alignment": "center",
+          "imageUrl": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80",
+          "imageFit": "cover",
+          "photoOpacity": 1,
+          "photoZoom": 1,
+          "photoOffsetX": 0,
+          "photoOffsetY": 0,
+          "stickers": [
+            {
+              "id": "big_stk_1",
+              "emojiOrIcon": "💖",
+              "x": 125,
+              "y": 20,
+              "size": 28,
+              "rotation": -6,
+              "opacity": 1
+            },
+            {
+              "id": "big_stk_2",
+              "emojiOrIcon": "✨",
+              "x": 20,
+              "y": 20,
+              "size": 26,
+              "rotation": 12,
+              "opacity": 0.9
+            }
+          ],
+          "drawingOpacity": 1,
+          "frameStyle": "tape",
+          "photoAdjustments": {
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "exposure": 0,
+            "temperature": 0,
+            "tint": 0,
+            "hue": 0,
+            "blur": 0,
+            "blurType": "gaussian",
+            "sharpen": 0,
+            "vignette": 0,
+            "grain": 0,
+            "highlights": 0,
+            "shadows": 0,
+            "retouchSmooth": 0,
+            "blemishRemoval": 0
+          },
+          "layers": [],
+          "isCurvedText": false,
+          "letterSpacing": 0
+        }
+      },
+      "createdAt": "2026-11-30T12:14:09.545Z",
+      "razorpayPaymentId": "pay_1796040849553_demo",
+      "razorpaySignature": "dev_mock_signature_verified",
+      "allocatedSpotId": "sp_1796040849556_vqgs",
+      "paidAt": "2026-11-30T12:14:09.562Z"
+    },
+    {
+      "id": "ord_1796041134591_i21j",
+      "userId": "usr_user2",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_VSDB0JC5_1796041134591",
+      "spotDraft": {
+        "shape": "polaroid",
+        "background": "linear-gradient(135deg, #F59E0B, #FDE68A, #D97706)",
+        "creatorName": "user2",
+        "allowComments": true,
+        "visibility": "public",
+        "tags": [],
+        "taggedUsers": [],
+        "connectedSpotIds": [],
+        "content": {
+          "tags": [],
+          "taggedUsers": [],
+          "connectedSpotIds": [],
+          "headline": "",
+          "text": "",
+          "author": "",
+          "textColor": "#3E2723",
+          "fontFamily": "Caveat",
+          "fontSize": 22,
+          "textOpacity": 1,
+          "alignment": "center",
+          "imageUrl": "/uploads/images/e6ac0747be70d9ca/animated.gif",
+          "imageFit": "cover",
+          "photoOpacity": 1,
+          "photoZoom": 1,
+          "photoOffsetX": 0,
+          "photoOffsetY": 0,
+          "stickers": [],
+          "drawingOpacity": 1,
+          "frameStyle": "golden_ribbon",
+          "photoAdjustments": {
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "exposure": 0,
+            "temperature": 0,
+            "tint": 0,
+            "hue": 0,
+            "blur": 0,
+            "blurType": "gaussian",
+            "sharpen": 0,
+            "vignette": 0,
+            "grain": 0,
+            "highlights": 0,
+            "shadows": 0,
+            "retouchSmooth": 0,
+            "blemishRemoval": 0,
+            "faceGlow": 100
+          },
+          "layers": [],
+          "isCurvedText": false,
+          "letterSpacing": 0
+        }
+      },
+      "createdAt": "2026-11-30T12:18:54.591Z",
+      "razorpayPaymentId": "pay_1796041134601_demo",
+      "razorpaySignature": "dev_mock_signature_verified",
+      "allocatedSpotId": "sp_1796041134603_qa7m",
+      "paidAt": "2026-11-30T12:18:54.609Z"
+    },
+    {
+      "id": "ord_1796041284379_n39l",
+      "userId": "usr_user1",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_V9UC47UH_1796041284379",
+      "spotDraft": {
+        "shape": "sticky",
+        "background": "#FEF08A",
+        "creatorName": "user1",
+        "visibility": "friends_only",
+        "allowComments": true,
+        "title": "Mini Pop Headline Test",
+        "content": {
+          "headline": "Mini Pop Headline Test",
+          "text": "This is a mini sticky note pop with custom typography and stickers.",
+          "author": "user1",
+          "fontFamily": "Caveat",
+          "fontSize": 24,
+          "textColor": "#1E293B",
+          "textOpacity": 0.9,
+          "alignment": "center",
+          "frameStyle": "tape",
+          "stickers": [
+            {
+              "id": "stk_1",
+              "emojiOrIcon": "✨",
+              "x": 20,
+              "y": 30,
+              "size": 24,
+              "rotation": 5,
+              "opacity": 1
+            },
+            {
+              "id": "stk_2",
+              "emojiOrIcon": "💖",
+              "x": 120,
+              "y": 30,
+              "size": 28,
+              "rotation": -10,
+              "opacity": 0.9
+            },
+            {
+              "id": "stk_3",
+              "emojiOrIcon": "🔥",
+              "x": 70,
+              "y": 130,
+              "size": 22,
+              "rotation": 0,
+              "opacity": 1
+            }
+          ],
+          "drawingData": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "drawingOpacity": 0.8,
+          "imageUrl": "https://images.unsplash.com/photo-1518791841217-8f162f1e1131",
+          "audio": {
+            "id": "aud_fake",
+            "url": "https://example.com/fake.webm",
+            "duration": 10,
+            "type": "voice",
+            "mimeType": "audio/webm"
+          }
+        }
+      },
+      "createdAt": "2026-11-30T12:21:24.379Z",
+      "razorpayPaymentId": "pay_test_1796041284383",
+      "razorpaySignature": "test_verified_signature",
+      "allocatedSpotId": "sp_1796041284389_c58j",
+      "paidAt": "2026-11-30T12:21:24.396Z"
+    },
+    {
+      "id": "ord_1796041284422_m1fa",
+      "userId": "usr_user2",
+      "productId": "big_pop",
+      "amountINR": 99,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_VQUM0GXB_1796041284422",
+      "spotDraft": {
+        "shape": "polaroid",
+        "background": "#0F172A",
+        "creatorName": "user2",
+        "visibility": "public",
+        "allowComments": true,
+        "title": "Big Pop Masterpiece",
+        "description": "A test Big Pop with all studios exercised #art #spotpop @user1",
+        "tags": [
+          "art",
+          "spotpop"
+        ],
+        "taggedUsers": [
+          "user1"
+        ],
+        "content": {
+          "headline": "Big Pop Masterpiece",
+          "text": "Detailed description of the Big Pop.",
+          "author": "user2",
+          "imageUrl": "https://images.unsplash.com/photo-1518791841217-8f162f1e1131",
+          "imageFit": "cover",
+          "photoZoom": 1.25,
+          "photoOffsetX": 10,
+          "photoOffsetY": -8,
+          "photoOpacity": 0.95,
+          "photoAdjustments": {
+            "brightness": 10,
+            "contrast": 15,
+            "saturation": 20,
+            "blur": 1,
+            "vignette": 12
+          },
+          "audio": {
+            "id": "aud_1796041284415",
+            "url": "https://storage.spotpop.app/audio/test_voice.webm",
+            "duration": 12.5,
+            "type": "voice",
+            "mimeType": "audio/webm"
+          },
+          "stickers": [
+            {
+              "id": "stk_big_0",
+              "emojiOrIcon": "✨",
+              "x": 10,
+              "y": 10,
+              "size": 20,
+              "rotation": 0,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_1",
+              "emojiOrIcon": "🔥",
+              "x": 35,
+              "y": 10,
+              "size": 20,
+              "rotation": 7,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_2",
+              "emojiOrIcon": "✨",
+              "x": 60,
+              "y": 10,
+              "size": 20,
+              "rotation": 14,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_3",
+              "emojiOrIcon": "🔥",
+              "x": 85,
+              "y": 10,
+              "size": 20,
+              "rotation": 21,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_4",
+              "emojiOrIcon": "✨",
+              "x": 110,
+              "y": 10,
+              "size": 20,
+              "rotation": 28,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_5",
+              "emojiOrIcon": "🔥",
+              "x": 10,
+              "y": 45,
+              "size": 20,
+              "rotation": 35,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_6",
+              "emojiOrIcon": "✨",
+              "x": 35,
+              "y": 45,
+              "size": 20,
+              "rotation": 42,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_7",
+              "emojiOrIcon": "🔥",
+              "x": 60,
+              "y": 45,
+              "size": 20,
+              "rotation": 49,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_8",
+              "emojiOrIcon": "✨",
+              "x": 85,
+              "y": 45,
+              "size": 20,
+              "rotation": 56,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_9",
+              "emojiOrIcon": "🔥",
+              "x": 110,
+              "y": 45,
+              "size": 20,
+              "rotation": 63,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_10",
+              "emojiOrIcon": "✨",
+              "x": 10,
+              "y": 80,
+              "size": 20,
+              "rotation": 70,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_11",
+              "emojiOrIcon": "🔥",
+              "x": 35,
+              "y": 80,
+              "size": 20,
+              "rotation": 77,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_12",
+              "emojiOrIcon": "✨",
+              "x": 60,
+              "y": 80,
+              "size": 20,
+              "rotation": 84,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_13",
+              "emojiOrIcon": "🔥",
+              "x": 85,
+              "y": 80,
+              "size": 20,
+              "rotation": 91,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_14",
+              "emojiOrIcon": "✨",
+              "x": 110,
+              "y": 80,
+              "size": 20,
+              "rotation": 98,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_15",
+              "emojiOrIcon": "🔥",
+              "x": 10,
+              "y": 115,
+              "size": 20,
+              "rotation": 105,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_16",
+              "emojiOrIcon": "✨",
+              "x": 35,
+              "y": 115,
+              "size": 20,
+              "rotation": 112,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_17",
+              "emojiOrIcon": "🔥",
+              "x": 60,
+              "y": 115,
+              "size": 20,
+              "rotation": 119,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_18",
+              "emojiOrIcon": "✨",
+              "x": 85,
+              "y": 115,
+              "size": 20,
+              "rotation": 126,
+              "opacity": 1
+            },
+            {
+              "id": "stk_big_19",
+              "emojiOrIcon": "🔥",
+              "x": 110,
+              "y": 115,
+              "size": 20,
+              "rotation": 133,
+              "opacity": 1
+            }
+          ],
+          "drawingData": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "drawingOpacity": 0.9,
+          "frameStyle": "polaroid",
+          "layers": [
+            {
+              "id": "layer_1",
+              "type": "image",
+              "name": "Main Photo",
+              "content": "https://images.unsplash.com/photo-1518791841217-8f162f1e1131",
+              "x": 10,
+              "y": 10,
+              "width": 150,
+              "height": 150,
+              "rotation": 0,
+              "opacity": 1,
+              "blendMode": "normal",
+              "locked": false,
+              "visible": true
+            },
+            {
+              "id": "layer_2",
+              "type": "text",
+              "name": "Watermark",
+              "content": "@user2",
+              "x": 20,
+              "y": 180,
+              "width": 100,
+              "height": 20,
+              "rotation": 0,
+              "opacity": 0.8,
+              "blendMode": "normal",
+              "locked": false,
+              "visible": true
+            }
+          ]
+        }
+      },
+      "createdAt": "2026-11-30T12:21:24.422Z",
+      "razorpayPaymentId": "pay_test_1796041284427",
+      "razorpaySignature": "test_verified_signature",
+      "allocatedSpotId": "sp_1796041284433_js6l",
+      "paidAt": "2026-11-30T12:21:24.441Z"
+    },
+    {
+      "id": "ord_1796041284482_h20e",
+      "userId": "usr_user3",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_M9O7886V_1796041284482",
+      "spotDraft": {
+        "headline": "Chained Pop Link",
+        "connectedSpotIds": [
+          "sp_spotpop_hero"
+        ],
+        "content": {
+          "headline": "Chained Pop Link",
+          "connectedSpotIds": [
+            "sp_spotpop_hero"
+          ]
+        },
+        "creatorName": "user3"
+      },
+      "createdAt": "2026-11-30T12:21:24.482Z",
+      "razorpayPaymentId": "pay_test_1796041284485",
+      "razorpaySignature": "test_verified_signature",
+      "allocatedSpotId": "sp_1796041284492_7jx7",
+      "paidAt": "2026-11-30T12:21:24.503Z"
+    },
+    {
+      "id": "ord_1796041284561_mgjn",
+      "userId": "usr_user4",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_GCYRNFJM_1796041284561",
+      "spotDraft": {
+        "headline": "Claim Next to @SpotPop Team",
+        "nearSpotId": "sp_spotpop_hero",
+        "content": {
+          "headline": "Claim Next to @SpotPop Team",
+          "nearSpotId": "sp_spotpop_hero"
+        },
+        "creatorName": "user4"
+      },
+      "createdAt": "2026-11-30T12:21:24.561Z",
+      "razorpayPaymentId": "pay_test_1796041284566",
+      "razorpaySignature": "test_verified_signature",
+      "allocatedSpotId": "sp_1796041284575_7ddy",
+      "paidAt": "2026-11-30T12:21:24.583Z"
+    },
+    {
+      "id": "ord_1796041286236_263d",
+      "userId": "usr_user5",
+      "productId": "mini_pop",
+      "amountINR": 29,
+      "currency": "INR",
+      "status": "paid",
+      "razorpayOrderId": "order_IF26UX19_1796041286236",
+      "spotDraft": {
+        "headline": "Original Headline",
+        "content": {
+          "headline": "Original Headline"
+        },
+        "creatorName": "user5"
+      },
+      "createdAt": "2026-11-30T12:21:26.236Z",
+      "razorpayPaymentId": "pay_test_1796041286240",
+      "razorpaySignature": "test_verified_signature",
+      "allocatedSpotId": "sp_1796041286245_dwzj",
+      "paidAt": "2026-11-30T12:21:26.252Z"
+    }
+  ],
+  "reports": [
+    {
+      "id": "rep_1796038409058_3osfx",
+      "spotId": "General",
+      "reason": "bug",
+      "type": "bug",
+      "details": "Minimap zoom button does not center properly on mobile viewport",
+      "reporterEmail": "tester@spotpop.in",
+      "reporterUsername": "tester",
+      "status": "pending",
+      "createdAt": "2026-11-30T11:33:29.058Z"
+    },
+    {
+      "id": "rep_1796038409066_dohso",
+      "spotId": "General",
+      "reason": "help",
+      "type": "help",
+      "details": "How do I add voice audio to my big pop?",
+      "reporterEmail": "novice@spotpop.in",
+      "status": "resolved",
+      "createdAt": "2026-11-30T11:33:29.066Z",
+      "reviewedBy": "Admin",
+      "reviewedAt": "2026-11-30T11:33:29.069Z"
+    }
+  ],
+  "activity": [
+    {
+      "id": "act_1",
+      "type": "claimed",
+      "spotId": "sp_vivek_polaroid",
+      "creatorName": "Vivek",
+      "tier": "big_pop",
+      "message": "Vivek claimed a Big Pop Polaroid on the canvas!",
+      "timestamp": "2026-11-30T11:28:29.007Z"
+    },
+    {
+      "id": "act_1796040849556_3gq5",
+      "type": "claimed",
+      "spotId": "sp_1796040849556_vqgs",
+      "creatorName": "user1",
+      "tier": "big_pop",
+      "message": "user1 claimed a Big Pop on SpotPop!",
+      "timestamp": "2026-11-30T12:14:09.556Z"
+    },
+    {
+      "id": "act_1796041134603_26q5",
+      "type": "claimed",
+      "spotId": "sp_1796041134603_qa7m",
+      "creatorName": "user2",
+      "tier": "big_pop",
+      "message": "user2 claimed a Big Pop on SpotPop!",
+      "timestamp": "2026-11-30T12:18:54.603Z"
+    },
+    {
+      "id": "act_1796041284390_ucw0",
+      "type": "claimed",
+      "spotId": "sp_1796041284389_c58j",
+      "creatorName": "user1",
+      "tier": "mini_pop",
+      "message": "user1 claimed a Mini Pop on SpotPop!",
+      "timestamp": "2026-11-30T12:21:24.390Z"
+    },
+    {
+      "id": "act_1796041284434_ow4y",
+      "type": "claimed",
+      "spotId": "sp_1796041284433_js6l",
+      "creatorName": "user2",
+      "tier": "big_pop",
+      "message": "user2 claimed a Big Pop on SpotPop! (tagging @user1)",
+      "timestamp": "2026-11-30T12:21:24.434Z"
+    },
+    {
+      "id": "act_1796041284492_euop",
+      "type": "claimed",
+      "spotId": "sp_1796041284492_7jx7",
+      "creatorName": "user3",
+      "tier": "mini_pop",
+      "message": "user3 claimed a Mini Pop on SpotPop!",
+      "timestamp": "2026-11-30T12:21:24.492Z"
+    },
+    {
+      "id": "act_1796041284576_dm1g",
+      "type": "claimed",
+      "spotId": "sp_1796041284575_7ddy",
+      "creatorName": "user4",
+      "tier": "mini_pop",
+      "message": "user4 claimed a Mini Pop on SpotPop! (tagging @SpotPop)",
+      "timestamp": "2026-11-30T12:21:24.576Z"
+    },
+    {
+      "id": "act_1796041286245_zbit",
+      "type": "claimed",
+      "spotId": "sp_1796041286245_dwzj",
+      "creatorName": "user5",
+      "tier": "mini_pop",
+      "message": "user5 claimed a Mini Pop on SpotPop!",
+      "timestamp": "2026-11-30T12:21:26.245Z"
+    }
+  ],
+  "comments": [],
+  "follows": [],
+  "systemSettings": {
+    "maintenanceMode": false,
+    "allowNewClaims": true,
+    "testPaymentMode": true,
+    "maxCanvasSize": 10000,
+    "initialOffsetClaims": 234700
+  }
+}

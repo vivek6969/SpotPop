@@ -72,6 +72,14 @@ export const DrawStudioTab: React.FC<DrawStudioTabProps> = ({
         </div>
       </div>
 
+      {/* Friendly Canvas Tip */}
+      <div className="px-3 py-2 bg-pink-500/10 border border-pink-500/20 rounded-xl flex items-center gap-2 text-[11px] text-pink-200 shadow-sm">
+        <span className="text-sm shrink-0">🎨</span>
+        <span className="leading-snug">
+          Canvas Tip: Doodles and sketches are visible to everyone on the global wall. Please keep artwork respectful and welcoming!
+        </span>
+      </div>
+
       {/* 2. Brush Selection Grid (8 Brushes + Eraser) */}
       <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-2.5">
         <label className="text-xs font-bold text-white block">
@@ -176,7 +184,7 @@ export const DrawStudioTab: React.FC<DrawStudioTabProps> = ({
         <label className="text-xs font-bold text-slate-300 block">
           🔷 Add Shapes
         </label>
-        <div className="grid grid-cols-6 gap-1.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {[
             { id: 'heart', label: 'Heart', icon: '❤️' },
             { id: 'star', label: 'Star', icon: '⭐' },
@@ -189,10 +197,10 @@ export const DrawStudioTab: React.FC<DrawStudioTabProps> = ({
               key={shp.id}
               type="button"
               onClick={() => handleAddShapeLayer(shp.id)}
-              className="py-1.5 px-1 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-white text-xs font-bold flex flex-col items-center justify-center transition-all"
+              className="h-9 px-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer active:scale-95"
             >
-              <span>{shp.icon}</span>
-              <span className="text-[10px] mt-0.5 truncate w-full text-center">{shp.label}</span>
+              <span className="text-sm">{shp.icon}</span>
+              <span className="whitespace-nowrap">{shp.label}</span>
             </button>
           ))}
         </div>

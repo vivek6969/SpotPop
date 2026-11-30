@@ -7,6 +7,14 @@ function getClientHeaders(): Record<string, string> {
   try {
     const token = localStorage.getItem('spotpop_token');
     if (token) headers['Authorization'] = `Bearer ${token}`;
+    const userStr = localStorage.getItem('spotpop_user');
+    if (userStr) {
+      try {
+        const u = JSON.parse(userStr);
+        if (u.id) headers['x-user-id'] = u.id;
+        if (u.username) headers['x-username'] = u.username;
+      } catch (_) { }
+    }
     let viewerId = localStorage.getItem('spotpop_viewer_id');
     if (!viewerId) {
       viewerId = `v_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -126,8 +134,27 @@ export const api = {
     return res.json();
   },
 
-  async getActivity(): Promise<{ activity: ActivityEvent[] }> {
-    const res = await fetch(`${API_BASE}/activity`);
+  async getActivity(
+    username?: string,
+    token?: string,
+    scope: 'personalized' | 'all' = 'personalized'
+  ): Promise<{ activity: ActivityEvent[] }> {
+    const headers: Record<string, string> = { ...getClientHeaders() };
+    const effectiveToken = token || localStorage.getItem('spotpop_token') || sessionStorage.getItem('spotpop_token');
+    if (effectiveToken) {
+      headers['Authorization'] = `Bearer ${effectiveToken}`;
+    }
+    if (username) {
+      headers['x-username'] = username;
+    }
+    const params = new URLSearchParams();
+    if (username) params.append('username', username);
+    if (scope === 'all') params.append('scope', 'all');
+
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${API_BASE}/activity${queryStr}`, {
+      headers,
+    });
     if (!res.ok) throw new Error('Failed to fetch activity');
     return res.json();
   },
@@ -151,14 +178,17 @@ export const api = {
     return res.json();
   },
 
-  async getSuggestions(query: string, type: 'all' | 'users' | 'hashtags' | 'locations' | 'spots' = 'all', limit: number = 8): Promise<{
+  async getSuggestions(query: string, type: 'all' | 'users' | 'hashtags' | 'locations' | 'spots' = 'all', limit: number = 8, viewer?: string): Promise<{
     users: Array<{ id: string; username: string; displayName: string; avatarUrl?: string; isPrivate?: boolean; spotCount: number }>;
     hashtags: Array<{ tag: string; count: number }>;
     locations: Array<{ name: string; spotCount: number }>;
     spots: Array<{ id: string; headline: string; title?: string; creatorName: string; imageUrl?: string; tier: string }>;
   }> {
     const params = new URLSearchParams({ q: query, type, limit: limit.toString() });
-    const res = await fetch(`${API_BASE}/suggestions?${params}`);
+    if (viewer) params.set('viewer', viewer);
+    const headers: Record<string, string> = {};
+    if (viewer) headers['x-username'] = viewer;
+    const res = await fetch(`${API_BASE}/suggestions?${params}`, { headers });
     if (!res.ok) throw new Error('Failed to fetch suggestions');
     return res.json();
   },
@@ -250,7 +280,10 @@ export const api = {
     try {
       const res = await fetch(`${API_BASE}/spots/${spotId}/like`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getClientHeaders(),
+        },
         body: JSON.stringify({ action }),
       });
       if (res.ok) {
@@ -264,7 +297,10 @@ export const api = {
 
   async recordView(spotId: string): Promise<{ success: boolean; viewsCount: number } | null> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/view`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/spots/${spotId}/view`, {
+        method: 'POST',
+        headers: getClientHeaders(),
+      });
       if (res.ok) return await res.json();
     } catch (e) {
       console.warn('Could not record view event', e);
@@ -274,7 +310,9 @@ export const api = {
 
   async getComments(spotId: string): Promise<Comment[]> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/comments`);
+      const res = await fetch(`${API_BASE}/spots/${spotId}/comments`, {
+        headers: getClientHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         return data.comments || [];
@@ -289,22 +327,31 @@ export const api = {
     try {
       const res = await fetch(`${API_BASE}/spots/${spotId}/comments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getClientHeaders(),
+        },
         body: JSON.stringify({ text, replyToId, authorName, authorAvatar }),
       });
       if (res.ok) {
         const data = await res.json();
         return data.comment || null;
+      } else {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to post comment (${res.status})`);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Could not post comment', e);
+      throw e;
     }
-    return null;
   },
 
   async likeComment(commentId: string): Promise<number | null> {
     try {
-      const res = await fetch(`${API_BASE}/comments/${commentId}/like`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/comments/${commentId}/like`, {
+        method: 'POST',
+        headers: getClientHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         return data.likesCount;
@@ -319,7 +366,10 @@ export const api = {
     try {
       const res = await fetch(`${API_BASE}/spots/${spotId}/react`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getClientHeaders(),
+        },
         body: JSON.stringify({ emoji }),
       });
       if (res.ok) {
@@ -403,21 +453,42 @@ export const api = {
   },
 
   async submitReport(params: {
-    spotId: string;
-    reason: string;
+    spotId?: string;
+    reason?: string;
+    type?: string;
     details: string;
     reporterEmail?: string;
-  }): Promise<{ success: boolean }> {
+    reporterUsername?: string;
+  }): Promise<{ success: boolean; report?: ModerationReport }> {
     const res = await fetch(`${API_BASE}/reports`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getClientHeaders(),
+      },
       body: JSON.stringify(params),
     });
-    if (!res.ok) throw new Error('Failed to submit report');
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to submit report');
+    }
     return res.json();
   },
 
   // Auth
+  async instantLogin(username: string): Promise<{ user: User; token: string }> {
+    const res = await fetch(`${API_BASE}/auth/instant-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Instant test login failed');
+    }
+    return res.json();
+  },
+
   async login(email: string, password?: string): Promise<{ user: User; token: string }> {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: 'POST',
@@ -709,13 +780,22 @@ export const api = {
     return res.json();
   },
 
-  async resolveReport(id: string, action: 'dismiss' | 'hide_spot'): Promise<any> {
+  async resolveReport(id: string, action: 'dismiss' | 'hide_spot' | 'resolve'): Promise<any> {
     const res = await fetch(`${API_BASE}/admin/reports/${id}/resolve`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ action }),
     });
     if (!res.ok) throw new Error('Failed to resolve report');
+    return res.json();
+  },
+
+  async deleteReport(id: string): Promise<any> {
+    const res = await fetch(`${API_BASE}/admin/reports/${id}`, {
+      method: 'DELETE',
+      headers: getClientHeaders(),
+    });
+    if (!res.ok) throw new Error('Failed to delete report');
     return res.json();
   },
 

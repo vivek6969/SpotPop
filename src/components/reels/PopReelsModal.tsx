@@ -6,6 +6,7 @@ import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { api } from '../../services/api';
 import { AppIcon } from '../common/AppIcon';
 import { FriendsOnlyLockedCard } from './FriendsOnlyLockedCard';
+import { checkAndSoftenVulgarity } from '../../utils/vulgarityFilter';
 
 interface PopReelsModalProps {
   isOpen: boolean;
@@ -334,14 +335,36 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
   initialSpotId,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
+  const getUserLikeKey = (user?: User | null) => {
+    if (!user) return null;
+    return `spotpop_liked_spots_${user.id || user.username}`;
+  };
+
   const [likedSpotIds, setLikedSpotIds] = useState<Set<string>>(() => {
+    if (!currentUser) return new Set();
+    const key = `spotpop_liked_spots_${currentUser.id || currentUser.username}`;
     try {
-      const saved = localStorage.getItem('spotpop_liked_spots');
+      const saved = localStorage.getItem(key);
       return saved ? new Set(JSON.parse(saved)) : new Set();
     } catch {
       return new Set();
     }
   });
+
+  // Re-sync liked spots whenever user logs in, logs out, or switches accounts
+  useEffect(() => {
+    if (!currentUser) {
+      setLikedSpotIds(new Set());
+      return;
+    }
+    const key = `spotpop_liked_spots_${currentUser.id || currentUser.username}`;
+    try {
+      const saved = localStorage.getItem(key);
+      setLikedSpotIds(saved ? new Set(JSON.parse(saved)) : new Set());
+    } catch {
+      setLikedSpotIds(new Set());
+    }
+  }, [currentUser?.id, currentUser?.username]);
   const [followedCreators, setFollowedCreators] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem('spotpop_followed_creators');
@@ -547,7 +570,13 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
         preloadImg.src = nextSpot.content.imageUrl;
       }
     }
-  }, [activeIndex, isOpen, displaySpots]);
+
+    // Keep comments drawer synchronized if opened while navigating
+    if (isCommentsOpen && currentSpot) {
+      setCommentsSpotId(currentSpot.id);
+      api.getComments(currentSpot.id).then(res => setCommentsList(res || [])).catch(() => {});
+    }
+  }, [activeIndex, isOpen, displaySpots, isCommentsOpen]);
 
   // Scroll listener using client height for smooth snap detection with RAF throttle
   const handleScroll = useCallback(() => {
@@ -622,7 +651,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
         next.delete(spotId);
       }
       try {
-        localStorage.setItem('spotpop_liked_spots', JSON.stringify(Array.from(next)));
+        if (currentUser) {
+          const key = `spotpop_liked_spots_${currentUser.id || currentUser.username}`;
+          localStorage.setItem(key, JSON.stringify(Array.from(next)));
+        }
       } catch (_) {}
       return next;
     });
@@ -700,18 +732,16 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
 
   // Submit Comment
   const handlePostComment = async () => {
-    if (!currentUser) {
-      onRequireLogin?.();
-      return;
-    }
-    if (!commentInput.trim() || !commentsSpotId || isSubmittingComment) return;
+    const targetSpotId = commentsSpotId || currentSpot?.id;
+    if (!commentInput.trim() || !targetSpotId || isSubmittingComment) return;
     setIsSubmittingComment(true);
     try {
-      const authorName = currentUser?.displayName || currentUser?.username || 'You';
+      const { cleanText, hasVulgarity } = checkAndSoftenVulgarity(commentInput.trim());
+      const authorName = currentUser?.displayName || currentUser?.username || 'Spotter';
       const authorAvatar = currentUser?.avatarUrl;
       const newComment = await api.addComment(
-        commentsSpotId,
-        commentInput.trim(),
+        targetSpotId,
+        cleanText,
         replyingTo?.id,
         authorName,
         authorAvatar,
@@ -730,7 +760,8 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
         });
         setCommentInput('');
         setReplyingTo(null);
-        showToast('Comment posted! ✨');
+        showToast(hasVulgarity ? '✨ Softened strong language to keep comments friendly!' : 'Comment posted! ✨');
+        window.dispatchEvent(new CustomEvent('spotpop:refresh'));
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to post comment');
@@ -739,13 +770,42 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
     }
   };
 
+  const isSelfUser = (nameOrId?: string): boolean => {
+    if (!nameOrId) return false;
+    const cur = currentUser || (() => {
+      try {
+        const saved = localStorage.getItem('spotpop_user');
+        return saved ? JSON.parse(saved) : null;
+      } catch {
+        return null;
+      }
+    })();
+    if (!cur) return false;
+
+    const norm = (s?: string | null) => (s || '').trim().toLowerCase().replace(/[@\s\-_]/g, '');
+    const cleanTarget = norm(nameOrId);
+    if (!cleanTarget) return false;
+
+    const curU = norm(cur.username);
+    const curD = norm(cur.displayName);
+    const curId = norm(cur.id);
+
+    return Boolean(
+      cleanTarget === curU ||
+      cleanTarget === curD ||
+      cleanTarget === curId ||
+      cleanTarget === `usr${curU}` ||
+      `usr${cleanTarget}` === curId
+    );
+  };
+
   // Toggle Creator Follow (100% Real Backend Persistence)
   const handleToggleFollow = async (creatorName: string) => {
     if (!currentUser) {
       onRequireLogin?.();
       return;
     }
-    if (!creatorName) return;
+    if (!creatorName || isSelfUser(creatorName)) return;
     const isCurrentlyFollowing = followedCreators.has(creatorName);
 
     try {
@@ -949,22 +1009,6 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
           </svg>
         </div>
 
-        {/* Top Story Progress Bars (Dashes) */}
-        <div className="absolute top-2 inset-x-5 z-50 flex items-center gap-1.5 pointer-events-none">
-          {displaySpots.slice(0, Math.min(displaySpots.length, 6)).map((_, i) => (
-            <div
-              key={i}
-              className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                i === activeIndex
-                  ? 'bg-[#FF2E93] shadow-[0_0_8px_#FF2E93]'
-                  : i < activeIndex
-                  ? 'bg-white/40'
-                  : 'bg-white/20'
-              }`}
-            />
-          ))}
-        </div>
-
         {/* Top Header Bar: SpotPop Brand & Discovery / Controls */}
         <div className="absolute top-4 inset-x-0 z-40 px-4 py-2 pt-safe flex items-center justify-between bg-gradient-to-b from-black/80 via-black/30 to-transparent pointer-events-auto">
           {/* SpotPop Brand Pill */}
@@ -1043,8 +1087,10 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
             const isNear = Math.abs(idx - activeIndex) <= 1;
             const isFollowing = spot.creatorName ? followedCreators.has(spot.creatorName) : false;
             const commentsDisabled = spot.allowComments === false;
+            const isCreatorSelf = isSelfUser(spot.creatorName) || spot.ownerId === currentUser?.id || currentUser?.role === 'admin';
             const isSpotLocked = Boolean(
               spot.isLocked &&
+              !isCreatorSelf &&
               !unlockedSpotIds.has(spot.id) &&
               !followedCreators.has(spot.creatorName)
             );
@@ -1262,7 +1308,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                       </span>
                     </div>
 
-                    {spot.creatorName && (
+                    {spot.creatorName && !isSelfUser(spot.creatorName) && spot.ownerId !== currentUser?.id && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1276,6 +1322,11 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                       >
                         {isFollowing ? '✓ Following' : '+ Follow'}
                       </button>
+                    )}
+                    {spot.creatorName && (isSelfUser(spot.creatorName) || spot.ownerId === currentUser?.id) && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300 border border-white/10 shadow-sm">
+                        You
+                      </span>
                     )}
 
                     {/* Real View Count Tag */}
@@ -1441,23 +1492,28 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
             )}
 
             {/* Input Bar */}
-            <div className="p-3 border-t border-white/10 bg-black/60 flex items-center gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handlePostComment();
+              }}
+              className="p-3 border-t border-white/10 bg-black/75 flex items-center gap-2"
+            >
               <input
                 type="text"
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handlePostComment()}
                 placeholder={replyingTo ? `Reply to @${replyingTo.authorName}...` : 'Add comment... tag @people or #tags'}
                 className="flex-1 bg-white/10 border border-white/15 rounded-full px-4 py-2 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#FF2E93]"
               />
               <button
-                onClick={handlePostComment}
+                type="submit"
                 disabled={!commentInput.trim() || isSubmittingComment}
                 className="px-4 py-2 rounded-full bg-[#FF2E93] text-white font-bold text-xs hover:bg-[#FF007F] active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
               >
-                Post
+                {isSubmittingComment ? '...' : 'Post'}
               </button>
-            </div>
+            </form>
           </div>
         )}
       </div>

@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { ProductTier, PRODUCTS, Spot, SpotShape, FrameStyle, StickerItem, SpotLayer, PhotoAdjustments, BlendMode, SpotAudio, User } from '../../types';
+import { ProductTier, PRODUCTS, Spot, SpotShape, FrameStyle, StickerItem, SpotLayer, PhotoAdjustments, BlendMode, SpotAudio, User, SpotContent } from '../../types';
 import { api } from '../../services/api';
 import { checkImageSafety } from '../../services/nsfwSafety';
+import { checkAndSoftenVulgarity, softenVulgarText } from '../../utils/vulgarityFilter';
 import { prepareImageForUpload } from '../../services/imageOptimizer';
 import { SpotCard } from '../canvas/SpotCard';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
@@ -36,6 +37,7 @@ interface CreateSpotModalProps {
   editSpot?: Spot | null;
   authToken?: string | null;
   currentUser?: User | null;
+  preferredNearSpot?: Spot | null;
 }
 
 // Re-export editor constants for full backwards-compatibility
@@ -187,10 +189,16 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
   editSpot,
   authToken,
   currentUser,
+  preferredNearSpot,
 }) => {
   // Modal Step
   const [step, setStep] = useState<'tier' | 'editor' | 'checkout' | 'processing'>('editor');
   const [tier, setTier] = useState<ProductTier>(editSpot ? editSpot.tier : initialTier);
+  const [nearSpot, setNearSpot] = useState<Spot | null>(preferredNearSpot || null);
+
+  useEffect(() => {
+    setNearSpot(preferredNearSpot || null);
+  }, [preferredNearSpot]);
 
   // COMPLETELY ISOLATED DRAFTS TO PREVENT LEAKING BETWEEN PLANS
   const [miniDraft, setMiniDraft] = useState<PlanDraft>(DEFAULT_MINI_DRAFT);
@@ -665,9 +673,14 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
   useEffect(() => {
     checkTabsScroll();
-    window.addEventListener('resize', checkTabsScroll);
-    return () => window.removeEventListener('resize', checkTabsScroll);
-  }, [tier]);
+    const handleResize = () => checkTabsScroll();
+    window.addEventListener('resize', handleResize);
+    const timer = setTimeout(checkTabsScroll, 120);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      clearTimeout(timer);
+    };
+  }, [tier, activeEditorTab]);
 
   const handleScrollTabs = (direction: 'left' | 'right') => {
     if (!tabsContainerRef.current) return;
@@ -757,6 +770,8 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
   // =================== DRAWING STUDIO (BIG POP ONLY) ===================
   const drawingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastDrawPointRef = useRef<{ x: number; y: number } | null>(null);
+  const isInternalDrawingUpdate = useRef(false);
   const [isDrawingMode, setIsDrawingMode] = useState(false);
   const [isPainting, setIsPainting] = useState(false);
   const [drawTool, setDrawTool] = useState<BrushStyle>('neon');
@@ -768,6 +783,10 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
   // Restore existing drawing onto HD canvas when drawing mode is entered
   useEffect(() => {
+    if (isInternalDrawingUpdate.current) {
+      isInternalDrawingUpdate.current = false;
+      return;
+    }
     if (isDrawingMode && currentDraft.drawingDataUrl && drawingCanvasRef.current) {
       const canvas = drawingCanvasRef.current;
       const ctx = canvas.getContext('2d');
@@ -804,6 +823,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
   const [upiId, setUpiId] = useState('user@okhdfcbank');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [warningNotice, setWarningNotice] = useState<string | null>(null);
   const [isScanningImage, setIsScanningImage] = useState(false);
 
   // Switch Plan with Complete Isolation
@@ -882,15 +902,15 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    ctx.beginPath();
-    ctx.moveTo(x, y);
+    lastDrawPointRef.current = { x, y };
 
     if (drawTool === 'eraser') {
       ctx.globalCompositeOperation = 'destination-out';
-      ctx.lineWidth = brushSize * 2.5 * scaleRatio;
+      ctx.lineWidth = Math.max(4 * scaleRatio, brushSize * 2.5 * scaleRatio);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
     } else {
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = brushOpacity;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -898,39 +918,54 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         ctx.strokeStyle = drawColor;
         ctx.shadowColor = drawColor;
         ctx.shadowBlur = 14 * scaleRatio;
-        ctx.lineWidth = brushSize * scaleRatio;
+        ctx.lineWidth = Math.max(2 * scaleRatio, brushSize * scaleRatio);
+        ctx.globalAlpha = brushOpacity;
       } else if (drawTool === 'calligraphy') {
         ctx.strokeStyle = drawColor;
         ctx.shadowBlur = 0;
-        ctx.lineWidth = brushSize * 1.5 * scaleRatio;
+        ctx.lineWidth = Math.max(2 * scaleRatio, brushSize * 1.5 * scaleRatio);
+        ctx.globalAlpha = brushOpacity;
       } else if (drawTool === 'watercolor') {
         ctx.strokeStyle = drawColor;
-        ctx.shadowBlur = 4 * scaleRatio;
-        ctx.globalAlpha = brushOpacity * 0.4;
-        ctx.lineWidth = brushSize * 2 * scaleRatio;
+        ctx.shadowBlur = 3 * scaleRatio;
+        ctx.globalAlpha = brushOpacity * 0.7;
+        ctx.lineWidth = Math.max(2.5 * scaleRatio, brushSize * 2 * scaleRatio);
       } else if (drawTool === 'highlighter') {
         ctx.strokeStyle = drawColor;
         ctx.shadowBlur = 0;
-        ctx.globalAlpha = brushOpacity * 0.45;
-        ctx.lineWidth = brushSize * 2.5 * scaleRatio;
+        ctx.globalAlpha = brushOpacity * 0.6;
+        ctx.lineWidth = Math.max(3 * scaleRatio, brushSize * 2.5 * scaleRatio);
       } else if (drawTool === 'pencil') {
         ctx.strokeStyle = drawColor;
         ctx.shadowBlur = 0;
-        ctx.globalAlpha = brushOpacity * 0.75;
-        ctx.lineWidth = Math.max(1 * scaleRatio, brushSize * 0.8 * scaleRatio);
+        // Direct solid opacity matching user's Stroke Opacity slider (no artificial 0.75 wash-out)
+        ctx.globalAlpha = brushOpacity;
+        ctx.lineWidth = Math.max(1.5 * scaleRatio, brushSize * 1.1 * scaleRatio);
       } else if (drawTool === 'rainbow') {
         const nextHue = (rainbowHue + 15) % 360;
         setRainbowHue(nextHue);
         ctx.strokeStyle = `hsl(${nextHue}, 100%, 55%)`;
         ctx.shadowColor = `hsl(${nextHue}, 100%, 65%)`;
         ctx.shadowBlur = 10 * scaleRatio;
-        ctx.lineWidth = brushSize * scaleRatio;
+        ctx.lineWidth = Math.max(2 * scaleRatio, brushSize * scaleRatio);
+        ctx.globalAlpha = brushOpacity;
       } else {
-        // pen or spray
+        // pen (Gel Pen) or graffiti
         ctx.strokeStyle = drawColor;
         ctx.shadowBlur = 0;
-        ctx.lineWidth = brushSize * scaleRatio;
+        ctx.lineWidth = Math.max(1.5 * scaleRatio, brushSize * 1.1 * scaleRatio);
+        ctx.globalAlpha = brushOpacity;
       }
+    }
+
+    // Draw initial tap point so a single tap creates a clean mark
+    ctx.beginPath();
+    ctx.arc(x, y, (ctx.lineWidth || 2) / 2, 0, Math.PI * 2);
+    if (drawTool === 'eraser') {
+      ctx.fill();
+    } else {
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fill();
     }
 
     setIsPainting(true);
@@ -962,13 +997,20 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         const sprayY = y + Math.sin(angle) * radius;
         ctx.fillRect(sprayX, sprayY, 1.5 * scaleRatio, 1.5 * scaleRatio);
       }
+      lastDrawPointRef.current = { x, y };
     } else if (drawTool === 'rainbow') {
       const nextHue = (rainbowHue + 3) % 360;
       setRainbowHue(nextHue);
       ctx.strokeStyle = `hsl(${nextHue}, 100%, 55%)`;
       ctx.shadowColor = `hsl(${nextHue}, 100%, 65%)`;
-      ctx.lineTo(x, y);
-      ctx.stroke();
+
+      if (lastDrawPointRef.current) {
+        ctx.beginPath();
+        ctx.moveTo(lastDrawPointRef.current.x, lastDrawPointRef.current.y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      lastDrawPointRef.current = { x, y };
 
       // Sprinkle occasional sparkle star
       if (Math.random() < 0.15) {
@@ -978,16 +1020,24 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         ctx.fill();
       }
     } else {
-      ctx.lineTo(x, y);
-      ctx.stroke();
+      // Segment-by-segment stroke execution ensuring uniform opacity across all strokes
+      if (lastDrawPointRef.current) {
+        ctx.beginPath();
+        ctx.moveTo(lastDrawPointRef.current.x, lastDrawPointRef.current.y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      lastDrawPointRef.current = { x, y };
     }
   };
 
   const stopDrawing = () => {
     if (!isPainting) return;
     setIsPainting(false);
+    lastDrawPointRef.current = null;
     const canvas = drawingCanvasRef.current;
     if (canvas) {
+      isInternalDrawingUpdate.current = true;
       const dataUrl = canvas.toDataURL('image/png');
       updateDraft({ drawingDataUrl: dataUrl });
     }
@@ -1117,7 +1167,15 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
     try {
       const resolvedCreator = currentDraft.creatorName?.trim() || currentUser?.username || currentUser?.displayName || 'Spotter';
-      const resolvedHeadline = currentDraft.headline ? currentDraft.headline.trim() : '';
+      const rawHeadline = currentDraft.headline ? currentDraft.headline.trim() : '';
+      const resolvedHeadline = softenVulgarText(rawHeadline);
+      const rawSubtext = currentDraft.secondaryText ? currentDraft.secondaryText.trim() : '';
+      const resolvedSubtext = softenVulgarText(rawSubtext);
+      const rawTitle = currentDraft.title?.trim() || resolvedHeadline || undefined;
+      const resolvedTitle = rawTitle ? softenVulgarText(rawTitle) : undefined;
+      const rawDesc = currentDraft.description?.trim() || undefined;
+      const resolvedDesc = rawDesc ? softenVulgarText(rawDesc) : undefined;
+
       const isPioneerAuthor = editSpot?.content?.author?.toLowerCase().includes('spot pioneer');
       const resolvedAuthor = editSpot?.content?.author && !isPioneerAuthor ? editSpot.content.author : '';
       // Ensure image is converted to optimized object storage asset before submitting
@@ -1170,15 +1228,16 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         creatorName: resolvedCreator,
         allowComments: currentDraft.allowComments ?? true,
         visibility: currentDraft.visibility || 'public',
-        title: currentDraft.title?.trim() || resolvedHeadline || undefined,
-        description: currentDraft.description?.trim() || undefined,
+        title: resolvedTitle,
+        description: resolvedDesc,
         location: currentDraft.location?.trim() || undefined,
         tags: currentDraft.tags || [],
         taggedUsers: currentDraft.taggedUsers || [],
         connectedSpotIds: currentDraft.connectedSpotIds || [],
+        nearSpotId: nearSpot?.id || undefined,
         content: {
-          title: currentDraft.title?.trim() || resolvedHeadline || undefined,
-          description: currentDraft.description?.trim() || undefined,
+          title: resolvedTitle,
+          description: resolvedDesc,
           location: currentDraft.location?.trim() || undefined,
           tags: currentDraft.tags || [],
           taggedUsers: currentDraft.taggedUsers || [],
@@ -1186,7 +1245,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
           headline: resolvedHeadline,
           headlineX: currentDraft.headlineX,
           headlineY: currentDraft.headlineY,
-          text: currentDraft.secondaryText ? currentDraft.secondaryText.trim() : '',
+          text: resolvedSubtext,
           subtextX: currentDraft.subtextX,
           subtextY: currentDraft.subtextY,
           subtextSize: currentDraft.subtextSize,
@@ -1213,7 +1272,8 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
           fontSize: currentDraft.fontSize,
           textOpacity: currentDraft.textOpacity,
           alignment: currentDraft.alignment,
-          imageUrl: finalImageUrl,
+          imageUrl: finalImageUrl || undefined,
+          removeImage: !finalImageUrl,
           imageFit: currentDraft.imageFit || 'cover',
           photoOpacity: currentDraft.photoOpacity,
           photoZoom: currentDraft.photoZoom,
@@ -1250,7 +1310,11 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
             tags: currentDraft.tags || [],
             taggedUsers: currentDraft.taggedUsers || [],
             connectedSpotIds: currentDraft.connectedSpotIds || [],
-            content: draftSpot.content,
+            content: {
+              ...(draftSpot.content as SpotContent),
+              imageUrl: finalImageUrl || undefined,
+              removeImage: !finalImageUrl,
+            },
           },
           authToken || undefined
         );
@@ -1606,32 +1670,32 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       <div className="relative w-full h-full lg:max-w-4xl lg:h-[90vh] flex flex-col bg-[#12141F] lg:border lg:border-white/15 lg:rounded-3xl shadow-2xl overflow-hidden animate-fade-in">
 
         {/* Top Header */}
-        <div className="px-3 sm:px-5 py-2 sm:py-2.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-black/70 z-30">
-          <div className="flex items-center gap-2">
+        <div className="px-3 sm:px-5 py-2 sm:py-2.5 border-b border-white/10 flex items-center justify-between shrink-0 bg-[#0E101A] z-30 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer text-base shrink-0 active:scale-95"
+              className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer text-base shrink-0 active:scale-95"
               title="Close"
               aria-label="Close"
             >
-              <AppIcon name="close" size={18} />
+              <AppIcon name="close" size={16} />
             </button>
-            <div className="flex items-center gap-1.5 min-w-0">
-              <SpotPopLogo variant="icon" size={22} />
-              <h3 className="font-outfit font-bold text-sm text-white truncate hidden xs:inline">
+            <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+              <SpotPopLogo variant="icon" size={20} />
+              <h3 className="font-outfit font-bold text-xs uppercase tracking-wider text-white">
                 {editSpot ? 'Edit Pop' : 'Studio'}
               </h3>
             </div>
 
             {/* Plan Switcher Pills */}
             {!editSpot ? (
-              <div className="flex items-center p-0.5 bg-black/80 rounded-lg border border-white/10 ml-1">
+              <div className="flex items-center p-0.5 bg-black/90 rounded-xl border border-white/10 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleSelectPlan('mini_pop')}
-                  className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${tier === 'mini_pop'
-                    ? 'bg-amber-400 text-black shadow-xs'
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${tier === 'mini_pop'
+                    ? 'bg-amber-400 text-black shadow-sm'
                     : 'text-slate-400 hover:text-white'
                     }`}
                 >
@@ -1640,8 +1704,8 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectPlan('big_pop')}
-                  className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${tier === 'big_pop'
-                    ? 'bg-[#FF2E93] text-white shadow-xs'
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${tier === 'big_pop'
+                    ? 'bg-[#FF2E93] text-white shadow-sm'
                     : 'text-slate-400 hover:text-white'
                     }`}
                 >
@@ -1649,45 +1713,64 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                 </button>
               </div>
             ) : (
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-[#FF2E93]/20 text-[#FF5EAA] border border-[#FF2E93]/30 truncate">
+              <span className="text-[10px] px-2.5 py-1 rounded-full font-bold bg-[#FF2E93]/20 text-[#FF5EAA] border border-[#FF2E93]/30 truncate shrink-0">
                 Editing {tier === 'big_pop' ? 'Big' : 'Mini'}
               </span>
             )}
+
+            {/* Preferred Neighbor Placement Pill */}
+            {nearSpot && !editSpot && (
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-pink-500/15 border border-pink-500/35 text-[10px] text-pink-300 font-semibold shadow-xs shrink-0">
+                <span className="truncate max-w-[140px]">✨ Near @{nearSpot.creatorName}</span>
+                <button
+                  type="button"
+                  onClick={() => setNearSpot(null)}
+                  className="text-pink-400 hover:text-white text-xs cursor-pointer px-0.5 leading-none"
+                  title="Remove neighbor preference"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Right Header Controls: Undo, Redo, and Publish CTA */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={undoHistory.length === 0}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-all active:scale-90 border border-white/10 disabled:border-transparent"
-              title={undoHistory.length > 0 ? `Undo (${undoHistory.length})` : 'Undo'}
-              aria-label="Undo"
-            >
-              <AppIcon name="undo" size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={handleRedo}
-              disabled={redoHistory.length === 0}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-all active:scale-90 border border-white/10 disabled:border-transparent"
-              title={redoHistory.length > 0 ? `Redo (${redoHistory.length})` : 'Redo'}
-              aria-label="Redo"
-            >
-              <AppIcon name="redo" size={14} />
-            </button>
+          {/* Right Header Controls: Undo/Redo Group and Publish CTA */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Grouped Undo/Redo Toolbar */}
+            <div className="flex items-center bg-white/5 rounded-xl p-0.5 border border-white/10 shrink-0">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={undoHistory.length === 0}
+                className="w-7 h-7 rounded-lg hover:bg-white/10 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-all active:scale-90"
+                title={undoHistory.length > 0 ? `Undo (${undoHistory.length})` : 'Undo'}
+                aria-label="Undo"
+              >
+                <AppIcon name="undo" size={13} />
+              </button>
+              <div className="w-px h-3.5 bg-white/10" />
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={redoHistory.length === 0}
+                className="w-7 h-7 rounded-lg hover:bg-white/10 disabled:opacity-20 text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed transition-all active:scale-90"
+                title={redoHistory.length > 0 ? `Redo (${redoHistory.length})` : 'Redo'}
+                aria-label="Redo"
+              >
+                <AppIcon name="redo" size={13} />
+              </button>
+            </div>
 
             {/* Top Right Action Button */}
             <button
               type="button"
               disabled={isSubmitting}
               onClick={handleProceedToPayment}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all shadow-md flex items-center gap-1 cursor-pointer whitespace-nowrap active:scale-95 ${editSpot
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white'
+              className={`px-3 sm:px-4 py-1.5 rounded-xl font-bold text-xs font-outfit transition-all shadow-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 ${editSpot
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white'
                 : tier === 'big_pop'
-                  ? 'bg-gradient-to-r from-[#FF2E93] to-[#E6007A] text-white shadow-pink-500/25'
-                  : 'bg-amber-400 text-black'
+                  ? 'bg-gradient-to-r from-[#FF2E93] to-[#E6007A] hover:from-[#FF479F] hover:to-[#FF007F] text-white shadow-pink-500/25'
+                  : 'bg-amber-400 hover:bg-amber-300 text-black shadow-amber-400/20'
                 }`}
             >
               {isSubmitting ? (
@@ -1710,12 +1793,12 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   handleSelectItemWithMobileSheet(null);
                 }
               }}
-              className={`w-full flex-1 min-h-0 flex flex-col items-center justify-center relative select-none overflow-hidden transition-all duration-300 ${mobileActiveSheet !== null ? 'p-2 border-b border-white/10' : 'p-4'
+              className={`w-full flex-1 min-h-0 flex flex-col items-center justify-center relative select-none overflow-hidden transition-all duration-300 ${mobileActiveSheet !== null ? 'p-1 border-b border-white/10' : 'p-4'
                 }`}
             >
               {/* Card centered and scaled for mobile viewport to ensure prominent, crystal-clear readability */}
               <div
-                className={`relative transition-transform duration-300 origin-center my-auto ${mobileActiveSheet !== null ? 'scale-[1.18] xs:scale-[1.28] sm:scale-[1.38]' : 'scale-[1.55] xs:scale-[1.68] sm:scale-[1.80]'
+                className={`relative transition-transform duration-300 origin-center my-auto ${mobileActiveSheet !== null ? 'scale-[0.92] xs:scale-[1.0] sm:scale-[1.15]' : 'scale-[1.3] xs:scale-[1.45] sm:scale-[1.6]'
                   }`}
               >
                 {renderSpotCardElement()}
@@ -1784,6 +1867,23 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
               </div>
             )}
 
+            {warningNotice && !errorMessage && (
+              <div className="shrink-0 mx-2 my-1.5 p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-2 shadow-lg z-30">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="shrink-0">✨</span>
+                  <span className="truncate">{warningNotice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWarningNotice(null)}
+                  className="w-6 h-6 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label="Dismiss warning"
+                >
+                  <AppIcon name="close" size="xs" />
+                </button>
+              </div>
+            )}
+
             {isScanningImage && (
               <div className="shrink-0 mx-2 my-1.5 p-2 rounded-xl bg-[#FF2E93]/20 border border-[#FF2E93]/40 text-white text-xs flex items-center justify-center gap-2 shadow-lg animate-pulse z-30">
                 <span className="w-3.5 h-3.5 rounded-full border-2 border-[#FF2E93] border-t-transparent animate-spin shrink-0" />
@@ -1793,13 +1893,13 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
             {/* Contextual Mobile Bottom Sheet (Compact drawer leaving 65% screen for canvas) */}
             {mobileActiveSheet !== null && (
-              <div className="shrink-0 flex flex-col bg-[#11131E] border-t border-white/20 rounded-t-3xl shadow-2xl z-40 max-h-[35vh] sm:max-h-[38vh] relative animate-slide-up">
+              <div className="shrink-0 flex flex-col bg-[#11131E] border-t border-white/20 rounded-t-3xl shadow-2xl z-40 max-h-[36vh] sm:max-h-[38vh] relative animate-slide-up">
                 {/* Grab handle & sheet header */}
-                <div className="shrink-0 px-4 pt-3 pb-2 border-b border-white/10 flex items-center justify-between relative">
+                <div className="shrink-0 px-4 pt-3 pb-2 border-b border-white/10 flex items-center justify-between relative bg-black/20">
                   <div className="w-10 h-1 rounded-full bg-white/30 mx-auto absolute left-1/2 -translate-x-1/2 top-1.5" />
                   <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    {MOBILE_TOOLS.find((t) => t.id === mobileActiveSheet)?.icon}{' '}
-                    {MOBILE_TOOLS.find((t) => t.id === mobileActiveSheet)?.label}
+                    <AppIcon name={MOBILE_TOOLS.find((t) => t.id === mobileActiveSheet)?.icon as any} size={15} className="text-[#FF2E93]" />
+                    <span>{MOBILE_TOOLS.find((t) => t.id === mobileActiveSheet)?.label}</span>
                   </span>
                   <button
                     type="button"
@@ -1836,7 +1936,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
             {/* Native Horizontal Scrollable 9-Tool Bottom Bar */}
             <div className="shrink-0 bg-[#0A0C14] border-t border-white/10 px-2 pt-2 pb-[max(env(safe-area-inset-bottom,0px),16px)] flex items-center z-30">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full py-0.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full py-0.5 scroll-smooth">
                 {MOBILE_TOOLS.map((tool) => {
                   if (tool.bigPopOnly && tier !== 'big_pop') return null;
                   const isActive = mobileActiveSheet === tool.id;
@@ -1845,7 +1945,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       key={tool.id}
                       type="button"
                       onClick={() => handleMobileToolSelect(tool.id)}
-                      className={`min-w-[62px] h-[52px] px-2 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all shrink-0 cursor-pointer active:scale-95 ${isActive
+                      className={`min-w-[56px] sm:min-w-[62px] h-[50px] sm:h-[52px] px-1.5 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all shrink-0 cursor-pointer active:scale-95 ${isActive
                         ? 'bg-[#FF2E93] text-white shadow-lg shadow-pink-500/20'
                         : 'text-slate-400 hover:text-white hover:bg-white/5'
                         }`}
@@ -1951,13 +2051,14 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
             {/* Desktop Right Accordion Tabs */}
             <div className="lg:col-span-7 flex-1 flex flex-col min-h-0 overflow-hidden bg-[#12141F]">
-              <div className="relative flex items-center p-2 border-b border-white/10 bg-[#0E101A] shrink-0">
+              <div className="flex items-center gap-1.5 px-2 py-2 border-b border-white/10 bg-[#0E101A] shrink-0 min-w-0">
                 {canScrollLeft && (
                   <button
                     type="button"
                     onClick={() => handleScrollTabs('left')}
-                    className="absolute left-1 z-20 w-6 h-6 rounded-full bg-slate-900/95 hover:bg-black text-white border border-white/25 flex items-center justify-center text-xs font-extrabold shadow-lg transition-all cursor-pointer hover:scale-110 active:scale-95"
+                    className="shrink-0 z-10 w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-white border border-white/20 flex items-center justify-center text-xs font-black shadow-md transition-all cursor-pointer hover:scale-110 active:scale-95"
                     title="Previous Sections"
+                    aria-label="Scroll Tabs Left"
                   >
                     ‹
                   </button>
@@ -1970,7 +2071,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   onPointerDown={handleTabsPointerDown}
                   onPointerMove={handleTabsPointerMove}
                   onPointerUp={handleTabsPointerUp}
-                  className="flex items-center gap-1.5 overflow-x-auto scroll-smooth no-scrollbar w-full select-none cursor-grab active:cursor-grabbing px-1"
+                  className="flex-1 flex items-center gap-1.5 overflow-x-auto scroll-smooth no-scrollbar min-w-0 select-none cursor-grab active:cursor-grabbing px-1"
                 >
                   {tier === 'big_pop' && (
                     <button
@@ -2153,8 +2254,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleScrollTabs('right')}
-                    className="absolute right-1 z-20 w-6 h-6 rounded-full bg-gradient-to-r from-pink-500 to-[#FF2E93] text-white flex items-center justify-center text-xs font-extrabold shadow-lg transition-all cursor-pointer hover:scale-110 active:scale-95"
+                    className="shrink-0 z-10 w-6 h-6 rounded-full bg-slate-800 hover:bg-slate-700 text-white border border-white/20 flex items-center justify-center text-xs font-black shadow-md transition-all cursor-pointer hover:scale-110 active:scale-95"
                     title="More Sections"
+                    aria-label="Scroll Tabs Right"
                   >
                     ›
                   </button>
@@ -2175,6 +2277,24 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                       className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                       title="Dismiss"
                       aria-label="Dismiss error"
+                    >
+                      <AppIcon name="close" size="xs" />
+                    </button>
+                  </div>
+                )}
+
+                {warningNotice && !errorMessage && (
+                  <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-3 shadow-lg animate-fade-in">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-base shrink-0">✨</span>
+                      <span className="leading-relaxed font-medium">{warningNotice}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setWarningNotice(null)}
+                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      title="Dismiss"
+                      aria-label="Dismiss warning"
                     >
                       <AppIcon name="close" size="xs" />
                     </button>

@@ -3,6 +3,7 @@ import { PlanDraft } from './types';
 import { ALL_FONTS } from './constants';
 import { CAPTION_PRESETS, loadGoogleFont, speakText } from '../../../utils/photoFilters';
 import { HorizontalScroll } from '../../common/HorizontalScroll';
+import { hasVulgarity } from '../../../utils/vulgarityFilter';
 
 export type TextTarget = 'headline' | 'subtext' | 'author';
 
@@ -370,6 +371,16 @@ export const TextStudioTab: React.FC<TextStudioTabProps> = ({
             className="w-full bg-transparent text-white text-xs font-medium focus:outline-none placeholder:text-slate-500"
           />
         </div>
+
+        {/* Soft Vulgarity Warning Notice */}
+        {(hasVulgarity(currentDraft.headline) || hasVulgarity(currentDraft.secondaryText)) && (
+          <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px] flex items-center gap-2">
+            <span className="shrink-0 text-sm">✨</span>
+            <span className="leading-snug">
+              Friendly Notice: Strong words will be softened (e.g. f**k) when published to keep SpotPop welcoming for everyone!
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Target Element Selector Bar */}

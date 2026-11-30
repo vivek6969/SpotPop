@@ -51,6 +51,25 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
     };
   }, [isExpanded, activeSort, activeTier, activeCategory, activeTime]);
 
+  // Real-time synchronization when global canvas events fire
+  useEffect(() => {
+    const handleRefresh = () => {
+      if (!isExpanded) return;
+      api.getExploreSpots({
+        sort: activeSort,
+        tier: activeTier,
+        category: activeCategory,
+        time: activeTime,
+        limit: 30,
+      }).then(res => {
+        setSpots(res.spots || []);
+        setTotalCount(res.total || 0);
+      }).catch(() => {});
+    };
+    window.addEventListener('spotpop:refresh', handleRefresh);
+    return () => window.removeEventListener('spotpop:refresh', handleRefresh);
+  }, [isExpanded, activeSort, activeTier, activeCategory, activeTime]);
+
   return (
     <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 max-w-4xl w-[94vw] sm:w-auto pointer-events-none transition-all">
       {/* Compact Main Bar Pill */}

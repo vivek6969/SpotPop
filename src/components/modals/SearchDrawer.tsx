@@ -56,11 +56,21 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Immediate search execution (for initial open, tag clicks, filters)
+  const getStoredUsername = (): string | undefined => {
+    try {
+      const saved = localStorage.getItem('spotpop_user');
+      return saved ? JSON.parse(saved).username : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
   const executeSearch = (targetQuery: string, targetFilter: string) => {
     setLoading(true);
+    const viewer = getStoredUsername();
     Promise.all([
       api.search(targetQuery, targetFilter),
-      api.getSuggestions(targetQuery.trim() || '', 'all', 8).catch(() => ({ users: [], hashtags: [], locations: [], spots: [] })),
+      api.getSuggestions(targetQuery.trim() || '', 'all', 8, viewer).catch(() => ({ users: [], hashtags: [], locations: [], spots: [] })),
     ])
       .then(([data, suggData]) => {
         setSpots(data.spots || data.results || []);
@@ -140,9 +150,10 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
 
     const timer = setTimeout(async () => {
       try {
+        const viewer = getStoredUsername();
         const [data, suggData] = await Promise.all([
           api.search(query, filter),
-          api.getSuggestions(query.trim() || '', 'all', 8).catch(() => ({ users: [], hashtags: [], locations: [], spots: [] })),
+          api.getSuggestions(query.trim() || '', 'all', 8, viewer).catch(() => ({ users: [], hashtags: [], locations: [], spots: [] })),
         ]);
         if (!cancelled) {
           setSpots(data.spots || data.results || []);

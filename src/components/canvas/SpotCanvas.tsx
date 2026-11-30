@@ -163,6 +163,7 @@ interface SpotCanvasProps {
   showMinimap: boolean;
   onToggleMinimap: () => void;
   targetFocus?: { x: number; y: number; zoom?: number; timestamp: number } | null;
+  onOpenHelpReport?: () => void;
 }
 
 export const SpotCanvas: React.FC<SpotCanvasProps> = ({
@@ -173,6 +174,7 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
   showMinimap,
   onToggleMinimap,
   targetFocus,
+  onOpenHelpReport,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   
@@ -1162,10 +1164,10 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
       </div>
 
       {/* Floating Canvas HUD Controls (Top-Right) */}
-      <div className="absolute top-24 right-4 z-30 flex flex-col gap-2">
+      <div className="absolute top-28 sm:top-24 right-3 sm:right-4 z-30 flex flex-col gap-1.5 sm:gap-2">
         <button
           onClick={onToggleMinimap}
-          className={`w-11 h-11 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 cursor-pointer ${
+          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95 cursor-pointer ${
             showMinimap
               ? 'bg-[#FF2E93] text-white shadow-pink-500/30 ring-2 ring-[#FF2E93]/50'
               : 'bg-black/60 backdrop-blur-md text-slate-300 hover:text-white border border-white/10 hover:bg-black/80'
@@ -1173,62 +1175,83 @@ export const SpotCanvas: React.FC<SpotCanvasProps> = ({
           title="Toggle World Map"
           aria-label="Toggle World Map"
         >
-          <AppIcon name="map" size={20} />
+          <AppIcon name="map" size={17} />
         </button>
 
         <button
           onClick={zoomIn}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Zoom In"
           aria-label="Zoom In"
         >
-          <AppIcon name="zoom-in" size={20} />
+          <AppIcon name="zoom-in" size={17} />
         </button>
 
         <button
           onClick={zoomOut}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Zoom Out"
           aria-label="Zoom Out"
         >
-          <AppIcon name="zoom-out" size={20} />
+          <AppIcon name="zoom-out" size={17} />
         </button>
 
         <button
           onClick={fitAllSpots}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Fit Entire Map"
           aria-label="Fit Entire Map"
         >
-          <AppIcon name="fullscreen" size={20} />
+          <AppIcon name="fullscreen" size={17} />
         </button>
 
         <button
           onClick={resetCenter}
-          className="w-11 h-11 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-slate-200 hover:text-white border border-white/10 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
           title="Center Canvas"
           aria-label="Center Canvas"
         >
-          <AppIcon name="crosshair" size={20} />
+          <AppIcon name="crosshair" size={17} />
         </button>
+
+        {onOpenHelpReport && (
+          <button
+            onClick={onOpenHelpReport}
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-pink-400 hover:text-pink-300 border border-pink-500/30 hover:border-pink-500/60 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+            title="Help & Report Issue"
+            aria-label="Help & Report Issue"
+          >
+            <AppIcon name="flag" size={16} />
+          </button>
+        )}
       </div>
 
       {/* Floating Interactive World Radar MiniMap (Bottom-Left) */}
       {showMinimap && (
-        <div className="absolute bottom-20 left-4 sm:bottom-16 sm:left-6 z-30 w-52 sm:w-64 rounded-2xl bg-[#0B0D14]/90 backdrop-blur-xl border border-white/15 shadow-2xl overflow-hidden animate-fade-in flex flex-col">
+        <div className="absolute bottom-20 left-3 sm:bottom-20 sm:left-6 z-30 w-48 sm:w-60 rounded-2xl bg-[#0B0D14]/90 backdrop-blur-xl border border-white/15 shadow-2xl overflow-hidden animate-fade-in flex flex-col">
           {/* Header Bar */}
-          <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-white/5 select-none">
-            <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-white">
+          <div className="flex items-center justify-between px-3 py-1.5 sm:py-2 border-b border-white/10 bg-white/5 select-none">
+            <div className="flex items-center gap-1.5 text-xs font-bold tracking-wider text-white">
               <span className="w-2 h-2 rounded-full bg-[#FF2E93] animate-pulse" />
-              <span className="uppercase tracking-wider font-extrabold text-white">Pop World</span>
+              <span className="uppercase tracking-wider font-extrabold text-white text-[11px] sm:text-xs">Pop World</span>
             </div>
-            <button
-              onClick={fitAllSpots}
-              className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-[#FF2E93] hover:text-white text-slate-200 text-[11px] font-semibold transition-colors cursor-pointer shadow-xs active:scale-95"
-              title="Zoom out canvas to fit all spots"
-            >
-              Fit All
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={fitAllSpots}
+                className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-[#FF2E93] hover:text-white text-slate-200 text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer shadow-xs active:scale-95"
+                title="Zoom out canvas to fit all spots"
+              >
+                Fit All
+              </button>
+              <button
+                onClick={onToggleMinimap}
+                className="w-6 h-6 rounded-md hover:bg-white/15 text-slate-400 hover:text-white flex items-center justify-center text-xs transition-colors cursor-pointer"
+                title="Close Map"
+                aria-label="Close Map"
+              >
+                <AppIcon name="close" size="xs" />
+              </button>
+            </div>
           </div>
 
           {/* Map Surface with HTML5 Canvas & Live Viewport indicator */}

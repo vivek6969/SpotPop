@@ -76,6 +76,7 @@ import {
   QrCode,
   UserPlus,
   Mail,
+  LogIn,
   LogOut,
   Send,
 } from 'lucide-react';
@@ -194,6 +195,8 @@ export type AppIconName =
   | 'user-plus'
   | 'inbox'
   | 'mail'
+  | 'login'
+  | 'log-in'
   | 'logout'
   | 'log-out'
   | 'send'
@@ -313,6 +316,8 @@ const ICON_MAP: Record<AppIconName, LucideIcon> = {
   'user-plus': UserPlus,
   inbox: Mail,
   mail: Mail,
+  login: LogIn,
+  'log-in': LogIn,
   logout: LogOut,
   'log-out': LogOut,
   send: Send,

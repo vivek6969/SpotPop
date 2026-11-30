@@ -1215,8 +1215,9 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
     )
   );
   const photoCropRatio = content.photoAdjustments?.aspectRatio || 'free';
+  const isFullBleed = shape === 'frameless' || shape === 'poster' || photoCropRatio === 'full';
   const isCircleCrop = photoCropRatio === 'circle';
-  const isLightCard = !isTransparent && (
+  const isLightCard = !isTransparent && !isFullBleed && (
     shape === 'polaroid' ||
     shape === 'sticky' ||
     !background ||
@@ -1478,7 +1479,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= 2. FULL-BLEED FRAMELESS PHOTO (EDGE-TO-EDGE) ================= */}
-          {(shape === 'frameless' || shape === 'poster' || (photoCropRatio === 'full' && shape !== 'polaroid')) && content.imageUrl && !isTransparent && (
+          {isFullBleed && content.imageUrl && !isTransparent && (
             <div
               className={`absolute inset-0 overflow-hidden flex items-center justify-center ${interactive
                 ? isPhotoSelected
@@ -1548,7 +1549,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= 3. POLAROID PHOTO CONTAINER ================= */}
-          {shape === 'polaroid' && !isTransparent && (
+          {shape === 'polaroid' && !isFullBleed && !isTransparent && (
             <div
               className={`absolute top-2.5 inset-x-2.5 bg-slate-900 overflow-hidden flex items-center justify-center ${isCircleCrop ? 'rounded-full' : 'rounded-xs'
                 } ${interactive
@@ -1561,10 +1562,12 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                 height: isCircleCrop
                   ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
                   : photoCropRatio === '1:1'
-                    ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
-                    : photoCropRatio === '16:9'
-                      ? Math.round((cardWidth - 20) * 9 / 16)
-                      : Math.round(cardHeight * 0.58),
+                    ? (cardWidth - 20)
+                    : photoCropRatio === '4:5'
+                      ? Math.min(cardHeight - 40, Math.round((cardWidth - 20) * 1.25))
+                      : photoCropRatio === '16:9'
+                        ? Math.round((cardWidth - 20) * 9 / 16)
+                        : Math.round(cardHeight * 0.58),
                 width: isCircleCrop
                   ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
                   : undefined,
@@ -1609,10 +1612,12 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                       isCircleCrop
                         ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
                         : photoCropRatio === '1:1'
-                          ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58))
-                          : photoCropRatio === '16:9'
-                            ? Math.round((cardWidth - 20) * 9 / 16)
-                            : Math.round(cardHeight * 0.58)
+                          ? (cardWidth - 20)
+                          : photoCropRatio === '4:5'
+                            ? Math.min(cardHeight - 40, Math.round((cardWidth - 20) * 1.25))
+                            : photoCropRatio === '16:9'
+                              ? Math.round((cardWidth - 20) * 9 / 16)
+                              : Math.round(cardHeight * 0.58)
                     ),
                     opacity: photoOpacity,
                     filter: photoFilterCss,
@@ -1703,7 +1708,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= 4. FRAMED PHOTO CONTAINER FOR OTHER FRAMES (GLASS, GOLD, COMIC, STAMP, CYBER, STICKY) ================= */}
-          {shape !== 'polaroid' && shape !== 'frameless' && shape !== 'poster' && photoCropRatio !== 'full' && !isTransparent && content.imageUrl && (
+          {shape !== 'polaroid' && !isFullBleed && !isTransparent && content.imageUrl && (
             <div
               className={`absolute top-2.5 inset-x-2.5 bg-black/40 overflow-hidden flex items-center justify-center ${isCircleCrop ? 'rounded-full' : 'rounded-lg'
                 } ${interactive
@@ -1716,10 +1721,12 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                 height: isCircleCrop
                   ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
                   : photoCropRatio === '1:1'
-                    ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
-                    : photoCropRatio === '16:9'
-                      ? Math.round((cardWidth - 20) * 9 / 16)
-                      : Math.round(cardHeight * 0.50),
+                    ? (cardWidth - 20)
+                    : photoCropRatio === '4:5'
+                      ? Math.min(cardHeight - 40, Math.round((cardWidth - 20) * 1.25))
+                      : photoCropRatio === '16:9'
+                        ? Math.round((cardWidth - 20) * 9 / 16)
+                        : Math.round(cardHeight * 0.50),
                 width: isCircleCrop
                   ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
                   : undefined,
@@ -1759,10 +1766,12 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     isCircleCrop
                       ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
                       : photoCropRatio === '1:1'
-                        ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50))
-                        : photoCropRatio === '16:9'
-                          ? Math.round((cardWidth - 20) * 9 / 16)
-                          : Math.round(cardHeight * 0.50)
+                        ? (cardWidth - 20)
+                        : photoCropRatio === '4:5'
+                          ? Math.min(cardHeight - 40, Math.round((cardWidth - 20) * 1.25))
+                          : photoCropRatio === '16:9'
+                            ? Math.round((cardWidth - 20) * 9 / 16)
+                            : Math.round(cardHeight * 0.50)
                   ),
                   opacity: photoOpacity,
                   filter: photoFilterCss,
@@ -2264,7 +2273,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
         </div>
 
         {/* ================= DRAWING LAYER (Full Space Canvas Overlay) ================= */}
-        {content.drawingData && (
+        {content.drawingData && !drawingCanvasOverlay && (
           <img
             src={content.drawingData}
             alt="Spot Drawing"

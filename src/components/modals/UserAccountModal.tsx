@@ -5,6 +5,33 @@ import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { validateInstagramUsername } from '../../utils/instagramUsername';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { AppIcon } from '../common/AppIcon';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
+import {
+  Users,
+  UserCheck,
+  Lock,
+  ArrowUpRight,
+  Plus,
+  Crosshair,
+  Pencil,
+  Trash2,
+  LogOut,
+  AlertTriangle,
+  Eye,
+  FileText,
+  Mic,
+  Flag,
+  HelpCircle,
+  Zap,
+} from 'lucide-react';
+
+const TEST_ACCOUNTS = [
+  { username: 'user1', label: 'User 1', role: 'Explorer', icon: '👤', color: 'from-pink-500 to-rose-500' },
+  { username: 'user2', label: 'User 2', role: 'Creator', icon: '🎨', color: 'from-purple-500 to-indigo-500' },
+  { username: 'user3', label: 'User 3', role: 'Curator', icon: '🎵', color: 'from-cyan-500 to-blue-500' },
+  { username: 'user4', label: 'User 4', role: 'Collector', icon: '📸', color: 'from-emerald-500 to-teal-500' },
+  { username: 'user5', label: 'User 5', role: 'Designer', icon: '✨', color: 'from-amber-500 to-orange-500' },
+];
 
 interface UserAccountModalProps {
   isOpen: boolean;
@@ -19,6 +46,8 @@ interface UserAccountModalProps {
   onDeleteSpot?: (spot: Spot) => void;
   onStartCreate?: () => void;
   onOpenCreatorProfile?: (username: string) => void;
+  onAccountDeleted?: (deletedSpotIds: string[]) => void;
+  onOpenHelpReport?: () => void;
 }
 
 export const UserAccountModal: React.FC<UserAccountModalProps> = ({
@@ -34,6 +63,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
   onDeleteSpot,
   onStartCreate,
   onOpenCreatorProfile,
+  onAccountDeleted,
+  onOpenHelpReport,
 }) => {
   if (!isOpen) return null;
 
@@ -123,9 +154,14 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
   const handleDeleteAccount = async () => {
     setIsDeletingAccount(true);
     try {
-      await api.deleteMyAccount();
+      const res = await api.deleteMyAccount();
+      const deletedIds = res?.deletedSpotIds || [];
       setShowDeleteAccountConfirm(false);
-      onLogout();
+      if (onAccountDeleted) {
+        onAccountDeleted(deletedIds);
+      } else {
+        onLogout();
+      }
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to delete account');
@@ -165,6 +201,32 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
       onLoginSuccess(res.user, res.token);
     } catch (err: any) {
       setError(err.message || 'Quick demo login failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInstantLogin = async (targetUsername: string) => {
+    setError(null);
+    setLoading(true);
+    try {
+      let res;
+      try {
+        res = await api.instantLogin(targetUsername);
+      } catch (instantErr) {
+        // Fallback to standard login with test password test123 or demo123
+        try {
+          res = await api.login(targetUsername, 'test123');
+        } catch (_) {
+          res = await api.login(`${targetUsername}@spotpop.in`, 'test123');
+        }
+      }
+      if (rememberMe) {
+        localStorage.setItem('spotpop_token', res.token);
+      }
+      onLoginSuccess(res.user, res.token);
+    } catch (err: any) {
+      setError(err.message || `Instant login for @${targetUsername} failed.`);
     } finally {
       setLoading(false);
     }
@@ -284,112 +346,181 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
 
           {currentUser ? (
             // ================= LOGGED IN USER VIEW =================
-            <div className="space-y-5">
+            <div className="space-y-4">
               {/* Profile Card */}
-              <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-white/5 border border-white/10">
-                <div className="w-13 h-13 rounded-full bg-gradient-to-tr from-[#FF2E93] via-purple-500 to-amber-400 flex items-center justify-center text-xl font-bold text-white shadow-md shrink-0 overflow-hidden">
-                  {currentUser.avatarUrl ? (
-                    <img src={currentUser.avatarUrl} alt={currentUser.displayName} className="w-full h-full object-cover" />
-                  ) : (
-                    currentUser.displayName.charAt(0).toUpperCase()
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white text-base truncate">
-                      {currentUser.displayName}
-                    </span>
-                    {currentUser.role === 'admin' && (
-                      <span className="px-2 py-0.5 rounded-md bg-yellow-400/20 text-yellow-300 border border-yellow-400/30 text-[10px] font-bold uppercase shrink-0">
-                        Admin
-                      </span>
-                    )}
-                    {onOpenCreatorProfile && (
+              <div className="relative p-4 rounded-2xl bg-white/[0.04] border border-white/10 overflow-hidden shadow-lg backdrop-blur-sm">
+                <div className="absolute -right-6 -top-6 w-28 h-28 bg-[#FF2E93]/10 rounded-full blur-2xl pointer-events-none" />
+
+                <div className="flex items-start gap-3.5 relative z-10">
+                  <div className="w-14 h-14 rounded-full p-[2px] bg-gradient-to-tr from-[#FF2E93] via-purple-500 to-cyan-400 shrink-0 shadow-md">
+                    <div className="w-full h-full rounded-full bg-[#161826] overflow-hidden flex items-center justify-center text-xl font-black text-white">
+                      {currentUser.avatarUrl ? (
+                        <img src={currentUser.avatarUrl} alt={currentUser.displayName} className="w-full h-full object-cover" />
+                      ) : (
+                        currentUser.displayName.charAt(0).toUpperCase()
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold text-white text-base truncate font-outfit">
+                          {currentUser.displayName}
+                        </span>
+                        {currentUser.role === 'admin' && (
+                          <span className="px-2 py-0.5 rounded-md bg-yellow-400/20 text-yellow-300 border border-yellow-400/30 text-[10px] font-bold uppercase shrink-0">
+                            Admin
+                          </span>
+                        )}
+                      </div>
+
+                      {onOpenCreatorProfile && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onOpenCreatorProfile(currentUser.username);
+                          }}
+                          className="px-3 py-1 rounded-full bg-white/10 hover:bg-[#FF2E93]/20 hover:border-[#FF2E93]/40 border border-white/15 text-slate-200 hover:text-white text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer shrink-0 active:scale-95 shadow-sm"
+                        >
+                          <span>View Profile</span>
+                          <ArrowUpRight size={13} className="text-[#FF2E93]" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="text-xs text-slate-400 truncate mt-0.5 font-medium">
+                      @{currentUser.username} <span className="opacity-40">•</span> {currentUser.email}
+                    </div>
+
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      Member since {new Date(currentUser.createdAt).toLocaleDateString()}
+                    </div>
+
+                    {/* Social Counters */}
+                    <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-white/10">
                       <button
                         type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenCreatorProfile(currentUser.username);
+                        onClick={async () => {
+                          if (!currentUser?.username) return;
+                          setNetworkModalType('followers');
+                          setNetworkLoading(true);
+                          try {
+                            const net = await api.getUserNetwork(currentUser.username);
+                            setNetworkUsers(net.followers);
+                          } finally {
+                            setNetworkLoading(false);
+                          }
                         }}
-                        className="ml-auto px-2.5 py-1 rounded-xl bg-white/10 hover:bg-[#FF2E93]/20 text-slate-200 hover:text-white text-xs font-semibold transition-all border border-white/10 cursor-pointer"
+                        className="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-pink-500/30 text-xs font-medium text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 group"
                       >
-                        View Profile →
+                        <Users size={12} className="text-pink-400 group-hover:scale-110 transition-transform" />
+                        <span><strong className="text-white font-bold">{networkCounts.followers}</strong> Followers</span>
                       </button>
-                    )}
-                  </div>
-                  <div className="text-xs text-slate-400 truncate mt-0.5">
-                    @{currentUser.username} · {currentUser.email}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    Member since {new Date(currentUser.createdAt).toLocaleDateString()}
-                  </div>
-                  <div className="flex items-center gap-3 mt-2 pt-2 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!currentUser?.username) return;
-                        setNetworkModalType('followers');
-                        setNetworkLoading(true);
-                        try {
-                          const net = await api.getUserNetwork(currentUser.username);
-                          setNetworkUsers(net.followers);
-                        } finally {
-                          setNetworkLoading(false);
-                        }
-                      }}
-                      className="text-xs font-semibold text-slate-300 hover:text-[#FF2E93] transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <span className="font-bold text-white">{networkCounts.followers}</span> Followers
-                      <span className="text-[8px] opacity-60">↗</span>
-                    </button>
-                    <span className="text-slate-600">·</span>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!currentUser?.username) return;
-                        setNetworkModalType('following');
-                        setNetworkLoading(true);
-                        try {
-                          const net = await api.getUserNetwork(currentUser.username);
-                          setNetworkUsers(net.following);
-                        } finally {
-                          setNetworkLoading(false);
-                        }
-                      }}
-                      className="text-xs font-semibold text-slate-300 hover:text-purple-400 transition-colors cursor-pointer flex items-center gap-1"
-                    >
-                      <span className="font-bold text-white">{networkCounts.following}</span> Following
-                      <span className="text-[8px] opacity-60">↗</span>
-                    </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!currentUser?.username) return;
+                          setNetworkModalType('following');
+                          setNetworkLoading(true);
+                          try {
+                            const net = await api.getUserNetwork(currentUser.username);
+                            setNetworkUsers(net.following);
+                          } finally {
+                            setNetworkLoading(false);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-purple-500/30 text-xs font-medium text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5 group"
+                      >
+                        <UserCheck size={12} className="text-purple-400 group-hover:scale-110 transition-transform" />
+                        <span><strong className="text-white font-bold">{networkCounts.following}</strong> Following</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Instagram Private Account Setting */}
-              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/10">
-                <div className="flex items-center gap-2.5">
-                  <AppIcon name="lock" size="sm" className="text-slate-300" />
+              {/* Private Account Setting Card */}
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-white/15 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
+                    <Lock size={15} />
+                  </div>
                   <div>
-                    <div className="text-xs font-bold text-white">Private Account</div>
-                    <div className="text-[10px] text-slate-400">
-                      When active, users must request to follow you. Only approved followers can see your pops.
+                    <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <span>Private Account</span>
+                      {isPrivateAccount && (
+                        <span className="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[9px] font-bold uppercase">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                      When active, users must request to follow you. Only approved friends can unlock your pops.
                     </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleTogglePrivacy}
-                  className={`w-10 h-5 rounded-full transition-colors relative cursor-pointer shrink-0 ${isPrivateAccount ? 'bg-[#0095F6]' : 'bg-white/20'
-                    }`}
+                  className={`w-11 h-6 rounded-full transition-all relative cursor-pointer shrink-0 border ${
+                    isPrivateAccount
+                      ? 'bg-gradient-to-r from-[#FF2E93] to-purple-600 border-pink-400/40 shadow-sm shadow-pink-500/30'
+                      : 'bg-white/10 border-white/10 hover:bg-white/15'
+                  }`}
+                  role="switch"
+                  aria-checked={isPrivateAccount}
                 >
                   <span
-                    className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${isPrivateAccount ? 'right-0.5' : 'left-0.5'
-                      }`}
+                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-md transition-transform duration-200 ease-out ${
+                      isPrivateAccount ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
                   />
                 </button>
               </div>
 
-              {/* Owned Spots List Header */}
+              {/* Quick Switch Test Account (Instant 1-Click Login for user1 .. user5) */}
+              <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-pink-300 flex items-center gap-1.5 uppercase tracking-wider">
+                    <Zap size={13} className="text-pink-400" />
+                    <span>Switch Test Account</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-bold">
+                    1-Click Instant
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {TEST_ACCOUNTS.map((tl) => {
+                    const isCurrent = currentUser.username.toLowerCase() === tl.username;
+                    return (
+                      <button
+                        key={tl.username}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleInstantLogin(tl.username)}
+                        className={`p-2 rounded-xl border text-center transition-all cursor-pointer active:scale-95 flex flex-col items-center justify-center ${
+                          isCurrent
+                            ? 'bg-gradient-to-r from-[#FF2E93]/25 to-purple-600/25 border-pink-400/60 text-white ring-2 ring-pink-500/40 shadow-sm'
+                            : 'bg-white/5 hover:bg-white/10 hover:border-white/20 border-white/10 text-slate-300 hover:text-white'
+                        }`}
+                        title={isCurrent ? `Currently signed in as @${tl.username}` : `Switch to @${tl.username}`}
+                      >
+                        <div className="text-base sm:text-lg">{tl.icon}</div>
+                        <div className="text-[11px] font-bold truncate mt-0.5">{tl.username}</div>
+                        <div className="text-[9px] text-slate-400 truncate">{tl.label}</div>
+                        {isCurrent && (
+                          <span className="mt-1 px-1.5 py-0.2 rounded-full bg-pink-500 text-white text-[8px] font-extrabold uppercase">
+                            Active
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
@@ -406,9 +537,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                         onClose();
                         onStartCreate();
                       }}
-                      className="text-xs font-bold text-[#FF2E93] hover:text-[#FF5EAA] transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-xl bg-[#FF2E93]/15 hover:bg-[#FF2E93]/25 border border-[#FF2E93]/30 text-pink-300 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
                     >
-                      <AppIcon name="plus" size="xs" />
+                      <Plus size={13} className="text-pink-400" />
                       <span>Create Another Pop</span>
                     </button>
                   )}
@@ -416,7 +547,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
 
                 {userSpots.length === 0 ? (
                   <div className="p-6 rounded-2xl bg-white/5 border border-white/5 text-center space-y-3">
-                    <div className="text-2xl">🎨</div>
+                    <div className="w-10 h-10 rounded-2xl bg-white/5 mx-auto flex items-center justify-center text-pink-400">
+                      <FileText size={20} />
+                    </div>
                     <div className="text-xs text-slate-300 font-medium">
                       You haven&apos;t claimed a spot yet!
                     </div>
@@ -437,11 +570,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1 no-scrollbar">
+                  <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1 no-scrollbar">
                     {userSpots.map((spot) => (
                       <div
                         key={spot.id}
-                        className="p-3.5 rounded-2xl bg-white/5 hover:bg-white/8 border border-white/10 transition-all flex items-center justify-between gap-3 group"
+                        className="p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 hover:border-white/15 transition-all flex items-center justify-between gap-3 group"
                       >
                         {/* Spot Info */}
                         <div
@@ -452,26 +585,49 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                           }}
                           title="Fly to this spot on canvas"
                         >
-                          <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 border border-white/15 shadow-sm"
-                            style={{
-                              background: spot.background?.startsWith('#') ? spot.background : '#1E293B',
-                            }}
-                          >
-                            {spot.tier === 'big_pop' ? (spot.content.imageUrl ? '📸' : spot.content.audio ? '🎙️' : '🎨') : '📝'}
+                          <div className="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-white/15 shadow-sm bg-[#161826] flex items-center justify-center">
+                            {spot.content?.imageUrl ? (
+                              <img
+                                src={spot.content.imageUrl}
+                                alt=""
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                loading="lazy"
+                              />
+                            ) : spot.content?.audio ? (
+                              <div className="w-full h-full flex items-center justify-center bg-purple-500/20 text-purple-300">
+                                <Mic size={18} />
+                              </div>
+                            ) : (
+                              <div
+                                className="w-full h-full flex items-center justify-center"
+                                style={{
+                                  background: spot.background?.startsWith('#') ? spot.background : '#FEF08A',
+                                }}
+                              >
+                                <FileText size={18} className="text-slate-800" />
+                              </div>
+                            )}
                           </div>
 
                           <div className="min-w-0 flex-1">
                             <div className="font-bold text-white text-xs truncate group-hover:text-[#FF5EAA] transition-colors">
                               {spot.content.headline || spot.creatorName}
                             </div>
-                            <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                            <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                               <span className="font-semibold text-slate-300">
-                                {spot.tier === 'big_pop' ? 'Big Pop' : 'Mini Pop'}
+                                {spot.tier === 'big_pop' ? 'Big Pop' : 'Small Pop'}
                               </span>
-                              <span>•</span>
-                              <span>{(spot.viewsCount || 0).toLocaleString()} views</span>
-                              {spot.content.audio && <span>• 🎙️ Audio</span>}
+                              <span className="opacity-40">•</span>
+                              <span className="flex items-center gap-1">
+                                <Eye size={11} className="text-slate-400" />
+                                {(spot.viewsCount || 0).toLocaleString()}
+                              </span>
+                              {spot.content.audio && (
+                                <>
+                                  <span className="opacity-40">•</span>
+                                  <span className="text-pink-300">Audio</span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -485,10 +641,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                               onSelectSpot(spot);
                               onClose();
                             }}
-                            className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 hover:text-white transition-colors cursor-pointer text-xs"
-                            title="Center & Highlight on Canvas"
+                            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 active:bg-white/15 text-slate-300 hover:text-white transition-all cursor-pointer border border-white/5 hover:border-white/15"
+                            title="Fly to this spot on canvas"
+                            aria-label="Fly to spot"
                           >
-                            🎯
+                            <Crosshair size={14} className="text-pink-400" />
                           </button>
 
                           {/* Edit spot */}
@@ -499,11 +656,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                                 onClose();
                                 onEditSpot(spot);
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2E93]/20 to-purple-600/20 hover:from-[#FF2E93]/40 hover:to-purple-600/40 text-pink-200 border border-[#FF2E93]/30 text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer active:scale-95"
+                              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2E93]/15 to-purple-600/15 hover:from-[#FF2E93]/25 hover:to-purple-600/25 text-pink-200 border border-[#FF2E93]/30 text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-sm"
                               title="Edit headline, stickers, photo, background, and audio"
                               aria-label="Edit Pop"
                             >
-                              <AppIcon name="edit" size="xs" />
+                              <Pencil size={12} className="text-pink-400" />
                               <span className="hidden sm:inline">Edit</span>
                             </button>
                           )}
@@ -513,11 +670,11 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setSpotToDelete(spot)}
-                              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 hover:text-rose-200 border border-rose-500/20 transition-colors cursor-pointer text-xs flex items-center justify-center"
+                              className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 border border-rose-500/20 transition-all cursor-pointer flex items-center justify-center active:scale-95"
                               title="Delete Pop"
                               aria-label="Delete Pop"
                             >
-                              <AppIcon name="trash" size="xs" />
+                              <Trash2 size={13} />
                             </button>
                           )}
                         </div>
@@ -528,34 +685,68 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
               </div>
 
               {/* Account Actions & Danger Zone */}
-              <div className="pt-3 border-t border-white/10 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500">
-                    Signed in as @{currentUser.username}
-                  </span>
+              <div className="pt-3 border-t border-white/10 space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>Signed in as <strong className="text-white font-medium">@{currentUser.username}</strong></span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowLogoutConfirm(true)}
-                    className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white font-medium text-xs transition-colors cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 active:bg-white/15 text-slate-300 hover:text-white border border-white/10 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
                   >
-                    Sign Out
+                    <LogOut size={12} className="text-slate-400" />
+                    <span>Sign Out</span>
                   </button>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-rose-500/5 border border-rose-500/20 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
-                      <span>⚠️</span>
-                      <span>Danger Zone</span>
+                {/* 1-Tap PWA Install Card */}
+                <PWAInstallButton variant="card" />
+
+                {/* Help & Support / Report Issue */}
+                {onOpenHelpReport && (
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 hover:border-pink-500/30 transition-all flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-pink-500/10 border border-pink-500/20 text-pink-400 flex items-center justify-center shrink-0">
+                        <HelpCircle size={15} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white">Need Help or Found an Issue?</div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          Send a message or bug report directly to the Admin
+                        </div>
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
-                      Permanently delete account & all owned canvas spots
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenHelpReport();
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 active:bg-pink-500/35 border border-pink-500/30 text-pink-300 hover:text-pink-100 text-xs font-semibold transition-all cursor-pointer shrink-0 shadow-sm"
+                    >
+                      Report Issue →
+                    </button>
+                  </div>
+                )}
+
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-rose-950/25 to-red-950/15 border border-rose-500/20 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                      <AlertTriangle size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-rose-300">Danger Zone</div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        Permanently delete account &amp; all owned canvas spots
+                      </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowDeleteAccountConfirm(true)}
-                    className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 hover:text-rose-300 text-xs font-semibold transition-all cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 active:bg-rose-500/35 border border-rose-500/30 text-rose-300 hover:text-rose-100 text-xs font-semibold transition-all cursor-pointer shrink-0 shadow-sm"
                   >
                     Delete Account
                   </button>
@@ -670,41 +861,74 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                     )}
                   </button>
 
-                  {/* 1-Click Demo Accounts */}
-                  <div className="pt-3 border-t border-white/10">
-                    <div className="text-[11px] font-semibold text-slate-400 mb-2 uppercase tracking-wider text-center">
-                      Quick 1-Click Demo Sign In
+                  {/* 5 Instant Test User Logins (user1, user2, user3, user4, user5) */}
+                  <div className="pt-3 border-t border-white/10 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div className="text-[11px] font-bold text-pink-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <Zap size={13} className="text-pink-400" />
+                        <span>Instant Test Login (1-Click)</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-bold">
+                        5 Test Users
+                      </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleQuickDemoLogin('vivek@spotpop.in')}
-                        className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
-                      >
-                        <div className="text-base group-hover:scale-110 transition-transform">⚡</div>
-                        <div className="text-xs font-bold text-white mt-0.5">Vivek</div>
-                        <div className="text-[9px] text-slate-400">Creator</div>
-                      </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleQuickDemoLogin('admin@spotpop.in')}
-                        className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
-                      >
-                        <div className="text-base group-hover:scale-110 transition-transform">👑</div>
-                        <div className="text-xs font-bold text-white mt-0.5">Admin</div>
-                        <div className="text-[9px] text-slate-400">Moderator</div>
-                      </button>
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {TEST_ACCOUNTS.map((tl) => (
+                        <button
+                          key={tl.username}
+                          type="button"
+                          disabled={loading}
+                          onClick={() => handleInstantLogin(tl.username)}
+                          className="p-2 rounded-xl bg-white/[0.04] hover:bg-pink-500/15 border border-white/10 hover:border-pink-500/40 text-center transition-all cursor-pointer group active:scale-95 shadow-sm"
+                          title={`Instant 1-Click Login as @${tl.username}`}
+                        >
+                          <div className="text-base sm:text-lg group-hover:scale-110 transition-transform">
+                            {tl.icon}
+                          </div>
+                          <div className="text-[11px] font-bold text-white mt-1 group-hover:text-pink-300 truncate">
+                            {tl.username}
+                          </div>
+                          <div className="text-[9px] text-slate-400 font-medium truncate">
+                            {tl.label}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleQuickDemoLogin('riya@spotpop.in')}
-                        className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
-                      >
-                        <div className="text-base group-hover:scale-110 transition-transform">🌸</div>
-                        <div className="text-xs font-bold text-white mt-0.5">Riya</div>
-                        <div className="text-[9px] text-slate-400">Artist</div>
-                      </button>
+                    {/* Pre-existing Demo Accounts */}
+                    <div className="pt-2 border-t border-white/5">
+                      <div className="text-[10px] font-semibold text-slate-500 mb-1.5 uppercase tracking-wider text-center">
+                        Or Demo Accounts
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDemoLogin('vivek@spotpop.in')}
+                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
+                        >
+                          <div className="text-xs font-bold text-white">⚡ Vivek</div>
+                          <div className="text-[9px] text-slate-400">Creator</div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDemoLogin('admin@spotpop.in')}
+                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
+                        >
+                          <div className="text-xs font-bold text-white">👑 Admin</div>
+                          <div className="text-[9px] text-slate-400">Moderator</div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDemoLogin('riya@spotpop.in')}
+                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
+                        >
+                          <div className="text-xs font-bold text-white">🌸 Riya</div>
+                          <div className="text-[9px] text-slate-400">Artist</div>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </form>
@@ -838,6 +1062,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                   </button>
                 </form>
               )}
+
+              {/* 1-Tap PWA Install Card for Guests */}
+              <PWAInstallButton variant="card" className="mt-4" />
             </div>
           )}
         </div>

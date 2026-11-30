@@ -42,9 +42,50 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   const [discoverResults, setDiscoverResults] = useState<DiscoverUser[]>([]);
   const [loadingDiscover, setLoadingDiscover] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [optimisticFollowing, setOptimisticFollowing] = useState<Set<string>>(new Set());
+  const [optimisticRequested, setOptimisticRequested] = useState<Set<string>>(new Set());
+  const [justFollowedAnimationId, setJustFollowedAnimationId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const isSelfUser = (u?: { id?: string; username?: string; displayName?: string } | string | null): boolean => {
+    if (!u) return false;
+    const cur = currentUser || (() => {
+      try {
+        const saved = localStorage.getItem('spotpop_user');
+        return saved ? JSON.parse(saved) : null;
+      } catch {
+        return null;
+      }
+    })();
+    if (!cur) return false;
+
+    const norm = (s?: string | null) => (s || '').trim().toLowerCase().replace(/[@\s\-_]/g, '');
+    const curU = norm(cur.username);
+    const curD = norm(cur.displayName);
+    const curId = norm(cur.id);
+
+    let targetU = '';
+    let targetD = '';
+    let targetId = '';
+
+    if (typeof u === 'string') {
+      targetU = norm(u);
+      targetD = targetU;
+      targetId = targetU;
+    } else {
+      targetU = norm(u.username);
+      targetD = norm(u.displayName);
+      targetId = norm(u.id);
+    }
+
+    return Boolean(
+      (curU && (curU === targetU || curU === targetD || curU === targetId)) ||
+      (curId && (curId === targetId || curId === targetU || curId === `usr${targetU}`)) ||
+      (curD && (curD === targetD || curD === targetU))
+    );
+  };
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -120,13 +161,26 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
   // Handle Unfollow
   const handleUnfollow = async (targetUsername: string) => {
+    const lowerTarget = targetUsername.toLowerCase();
     setActionLoadingId(targetUsername);
     try {
       await api.unfollowUser(targetUsername, authToken || undefined);
-      setFollowing(prev => prev.filter(u => u.username !== targetUsername && u.id !== targetUsername));
+      setOptimisticFollowing(prev => {
+        const next = new Set(prev);
+        next.delete(lowerTarget);
+        return next;
+      });
+      setOptimisticRequested(prev => {
+        const next = new Set(prev);
+        next.delete(lowerTarget);
+        return next;
+      });
+      setFollowing(prev => prev.filter(u => u.username.toLowerCase() !== lowerTarget && u.id !== targetUsername));
       showToast(`Unfollowed @${targetUsername}`, 'success');
       onFollowChange?.(targetUsername, false);
+      fetchNetworkData();
       onRefreshSpots?.();
+      window.dispatchEvent(new CustomEvent('spotpop:refresh'));
     } catch (e: any) {
       showToast(e.message || 'Failed to unfollow', 'error');
     } finally {
@@ -137,25 +191,52 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
   // Handle Follow from Discover
   const handleFollowFromDiscover = async (targetUsername: string) => {
     if (!currentUser) {
+      showToast('Please sign in to follow friends!', 'error');
       onRequireLogin?.();
       return;
     }
+    if (isSelfUser(targetUsername)) {
+      showToast('You cannot follow yourself', 'error');
+      return;
+    }
+    const lowerTarget = targetUsername.toLowerCase();
     setActionLoadingId(targetUsername);
     try {
       const res = await api.followUser(targetUsername, authToken || undefined);
       if (res.followStatus === 'accepted' || res.isFollowing) {
+        setOptimisticFollowing(prev => new Set(prev).add(lowerTarget));
+        setOptimisticRequested(prev => {
+          const next = new Set(prev);
+          next.delete(lowerTarget);
+          return next;
+        });
+        setJustFollowedAnimationId(targetUsername);
+        setTimeout(() => setJustFollowedAnimationId(null), 2000);
+
         showToast(`Now following @${targetUsername}! ✨`, 'success');
         confetti({
-          particleCount: 40,
-          spread: 60,
+          particleCount: 50,
+          spread: 70,
           origin: { y: 0.6 },
-          colors: ['#FF2E93', '#00F0FF'],
+          colors: ['#FF2E93', '#00F0FF', '#FFD700'],
         });
         onFollowChange?.(targetUsername, true);
         fetchNetworkData();
         onRefreshSpots?.();
+        window.dispatchEvent(new CustomEvent('spotpop:refresh'));
       } else if (res.followStatus === 'pending' || res.isRequested) {
-        showToast(`Friend request sent to @${targetUsername}! 📩`, 'success');
+        setOptimisticRequested(prev => new Set(prev).add(lowerTarget));
+        setOptimisticFollowing(prev => {
+          const next = new Set(prev);
+          next.delete(lowerTarget);
+          return next;
+        });
+        setJustFollowedAnimationId(targetUsername);
+        setTimeout(() => setJustFollowedAnimationId(null), 2000);
+
+        showToast(`Friend request sent to @${targetUsername}! ⏳`, 'success');
+        fetchNetworkData();
+        window.dispatchEvent(new CustomEvent('spotpop:refresh'));
       }
     } catch (e: any) {
       showToast(e.message || 'Failed to follow user', 'error');
@@ -172,25 +253,29 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
     }
     const clean = searchQuery.trim().replace(/^@/, '');
     setLoadingDiscover(true);
-    api.getSuggestions(clean, 'users')
+    api.getSuggestions(clean, 'users', 15, currentUser?.username)
       .then(res => {
-        const users = (res.users || []).filter(u => u.username !== currentUser?.username);
+        const users = (res.users || []).filter(u => !isSelfUser(u));
         setDiscoverResults(users);
       })
       .catch(() => setDiscoverResults([]))
       .finally(() => setLoadingDiscover(false));
-  }, [searchQuery, activeTab, currentUser?.username]);
+  }, [searchQuery, activeTab, currentUser?.username, currentUser?.id, currentUser?.displayName]);
 
   if (!isOpen) return null;
 
-  // Filtered following & followers
+  // Filtered following & followers (strictly exclude self)
   const filteredFollowing = following.filter(u =>
-    u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (u.displayName && u.displayName.toLowerCase().includes(searchQuery.toLowerCase()))
+    !isSelfUser(u) && (
+      u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.displayName && u.displayName.toLowerCase().includes(searchQuery.toLowerCase()))
+    )
   );
   const filteredFollowers = followers.filter(u =>
-    u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (u.displayName && u.displayName.toLowerCase().includes(searchQuery.toLowerCase()))
+    !isSelfUser(u) && (
+      u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.displayName && u.displayName.toLowerCase().includes(searchQuery.toLowerCase()))
+    )
   );
 
   // Friends' spots
@@ -601,7 +686,10 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                       (s.ownerId && s.ownerId.toLowerCase() === u.id.toLowerCase())
                     );
                     const firstSpot = friendSpots[0];
-                    const isAlsoFollowing = followingUsernames.has(u.username.toLowerCase()) || followingIds.has(u.id.toLowerCase());
+                    const lowerUser = u.username.toLowerCase();
+                    const isAlsoFollowing = followingUsernames.has(lowerUser) || followingIds.has(u.id.toLowerCase()) || optimisticFollowing.has(lowerUser);
+                    const isRequested = optimisticRequested.has(lowerUser);
+                    const isLoading = actionLoadingId === u.username;
 
                     return (
                       <div
@@ -648,32 +736,36 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                             </button>
                           )}
 
-                          {friendsSubTab === 'following' || isAlsoFollowing ? (
+                          {isLoading ? (
+                            <button
+                              disabled
+                              className="px-3 py-1.5 rounded-xl bg-pink-500/20 border border-pink-500/30 text-pink-300 font-bold text-xs flex items-center gap-1.5 cursor-not-allowed"
+                            >
+                              <span className="w-3.5 h-3.5 border-2 border-pink-400 border-t-transparent rounded-full animate-spin inline-block" />
+                              <span>Following...</span>
+                            </button>
+                          ) : friendsSubTab === 'following' || isAlsoFollowing ? (
                             <button
                               type="button"
-                              disabled={actionLoadingId === u.username}
                               onClick={() => handleUnfollow(u.username)}
-                              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/20 text-purple-200 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 text-xs font-semibold transition-all cursor-pointer group/btn"
+                              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/20 text-purple-200 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 text-xs font-semibold transition-all cursor-pointer group/btn active:scale-95 shadow-sm"
                               title="Click to unfollow"
                             >
-                              {actionLoadingId === u.username ? (
-                                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin inline-block" />
-                              ) : (
-                                <span>Following ⌵</span>
-                              )}
+                              <span className="group-hover/btn:hidden">Following ⌵</span>
+                              <span className="hidden group-hover/btn:inline text-rose-400">Unfollow</span>
                             </button>
+                          ) : isRequested ? (
+                            <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1 shadow-sm">
+                              <span>⏳</span>
+                              <span>Requested</span>
+                            </span>
                           ) : (
                             <button
                               type="button"
-                              disabled={actionLoadingId === u.username}
                               onClick={() => handleFollowFromDiscover(u.username)}
-                              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF4EAA] hover:to-purple-500 text-white text-xs font-bold transition-all cursor-pointer shadow-md shadow-pink-500/25"
+                              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF4EAA] hover:to-purple-500 text-white text-xs font-bold transition-all cursor-pointer shadow-md shadow-pink-500/25 active:scale-95"
                             >
-                              {actionLoadingId === u.username ? (
-                                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin inline-block" />
-                              ) : (
-                                <span>+ Follow Back</span>
-                              )}
+                              <span>+ Follow Back</span>
                             </button>
                           )}
                         </div>
@@ -841,11 +933,25 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
               ) : (
                 <div className="space-y-2.5">
                   {discoverResults.map((u) => {
-                    const isAlreadyFollowing = followingUsernames.has(u.username.toLowerCase());
+                    if (isSelfUser(u)) return null;
+                    const lowerUser = u.username.toLowerCase();
+                    const isAlreadyFollowing = followingUsernames.has(lowerUser) || optimisticFollowing.has(lowerUser);
+                    const isRequested = optimisticRequested.has(lowerUser);
+                    const isLoading = actionLoadingId === u.username;
+                    const isJustAnimated = justFollowedAnimationId === u.username;
+
                     return (
                       <div
                         key={u.id || u.username}
-                        className="flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-amber-400/40 transition-all"
+                        className={`flex items-center justify-between gap-3 p-3 sm:p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border transition-all ${
+                          isAlreadyFollowing
+                            ? 'border-emerald-500/35 bg-emerald-950/15'
+                            : isRequested
+                            ? 'border-amber-500/35 bg-amber-950/15'
+                            : isJustAnimated
+                            ? 'border-[#00F0FF] shadow-[0_0_20px_rgba(0,240,255,0.3)] animate-pulse'
+                            : 'border-white/10 hover:border-amber-400/40'
+                        }`}
                       >
                         <div
                           className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
@@ -868,22 +974,39 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
                         </div>
 
                         <div>
-                          {isAlreadyFollowing ? (
-                            <span className="px-3.5 py-1.5 rounded-xl bg-white/10 text-purple-200/70 text-xs font-semibold flex items-center gap-1">
-                              Friends ✓
+                          {isLoading ? (
+                            <button
+                              disabled
+                              className="px-4 py-2 rounded-xl bg-pink-500/20 border border-pink-500/35 text-pink-300 font-bold text-xs flex items-center gap-1.5 cursor-not-allowed shadow-inner"
+                            >
+                              <span className="w-3.5 h-3.5 border-2 border-pink-400 border-t-transparent rounded-full animate-spin inline-block" />
+                              <span>Following...</span>
+                            </button>
+                          ) : isAlreadyFollowing ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUnfollow(u.username)}
+                              className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/20 text-purple-200 hover:text-rose-300 border border-white/15 hover:border-rose-500/30 text-xs font-semibold flex items-center gap-1.5 transition-all group/btn cursor-pointer active:scale-95 shadow-sm"
+                              title="Click to unfollow"
+                            >
+                              <span className="text-emerald-400">✓</span>
+                              <span className="group-hover/btn:hidden">Following</span>
+                              <span className="hidden group-hover/btn:inline text-rose-300">Unfollow</span>
+                            </button>
+                          ) : isRequested ? (
+                            <span className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-semibold flex items-center gap-1.5 shadow-sm">
+                              <span>⏳</span>
+                              <span>Requested</span>
                             </span>
                           ) : (
                             <button
                               type="button"
-                              disabled={actionLoadingId === u.username}
                               onClick={() => handleFollowFromDiscover(u.username)}
-                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#FF2E93] to-[#E6007A] text-white font-bold text-xs shadow-md shadow-pink-500/25 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
+                              className={`px-4 py-2 rounded-xl bg-gradient-to-r from-[#FF2E93] to-[#E6007A] hover:from-[#FF007F] hover:to-[#D5006D] text-white font-bold text-xs shadow-md shadow-pink-500/25 active:scale-95 hover:scale-105 transition-all cursor-pointer flex items-center gap-1.5 ${
+                                isJustAnimated ? 'animate-bounce ring-2 ring-[#00F0FF]' : ''
+                              }`}
                             >
-                              {actionLoadingId === u.username ? (
-                                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <span>+ Follow</span>
-                              )}
+                              <span>+ Follow</span>
                             </button>
                           )}
                         </div>

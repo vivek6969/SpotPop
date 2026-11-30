@@ -43,6 +43,9 @@ const PolicyModal = lazy(() =>
 const PopStoriesModal = lazy(() =>
   import('./components/reels/PopReelsModal').then(m => ({ default: m.PopReelsModal }))
 );
+const HelpReportModal = lazy(() =>
+  import('./components/modals/HelpReportModal').then(m => ({ default: m.HelpReportModal }))
+);
 
 export function App() {
   // Enable PC mouse wheel horizontal scrolling globally across all overflow-x-auto containers
@@ -57,7 +60,12 @@ export function App() {
   // Canvas Camera and Target
   const [selectedSpot, setSelectedSpot] = useState<Spot | null>(null);
   const [highlightedSpotId, setHighlightedSpotId] = useState<string | null>(null);
-  const [showMinimap, setShowMinimap] = useState(true);
+  const [showMinimap, setShowMinimap] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth >= 768;
+    }
+    return false;
+  });
   const [targetFocus, setTargetFocus] = useState<{ x: number; y: number; zoom?: number; timestamp: number } | null>(null);
 
   // Selected tier for bottom dock
@@ -78,6 +86,7 @@ export function App() {
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [editingSpot, setEditingSpot] = useState<Spot | null>(null);
+  const [claimNearSpot, setClaimNearSpot] = useState<Spot | null>(null);
   const [authNoticeMessage, setAuthNoticeMessage] = useState<string | null>(null);
   const [policyModal, setPolicyModal] = useState<{ isOpen: boolean; tab: 'terms' | 'privacy' | 'refund' | 'content' }>({
     isOpen: false,
@@ -85,6 +94,8 @@ export function App() {
   });
   const [isStoriesOpen, setIsStoriesOpen] = useState(false);
   const [storiesInitialSpotId, setStoriesInitialSpotId] = useState<string | null>(null);
+  const [isHelpReportOpen, setIsHelpReportOpen] = useState(false);
+  const [helpReportSpotId, setHelpReportSpotId] = useState<string | null>(null);
 
   // Fetch Spots and Stats on Mount
   const loadCanvasData = useCallback(async () => {
@@ -275,21 +286,50 @@ export function App() {
     };
   }, [loadCanvasData]);
 
-  // Auth Callbacks
-  const handleLoginSuccess = (user: User, token: string) => {
+  // Auth Callbacks: Fully reactive real-time state synchronization
+  const handleLoginSuccess = async (user: User, token: string) => {
     setCurrentUser(user);
     setAuthToken(token);
     localStorage.setItem('spotpop_token', token);
     setIsAccountOpen(false);
-    loadCanvasData();
+    // Reload canvas spots live so private/friends-only spots unlock immediately
+    await loadCanvasData();
+    // Sync pending friend requests live
+    if (user.username) {
+      api.getFollowRequests(user.username, token)
+        .then(res => setPendingFriendRequestsCount((res.requests || []).length))
+        .catch(() => setPendingFriendRequestsCount(0));
+    }
+    window.dispatchEvent(new CustomEvent('spotpop:refresh', { detail: { type: 'login', user } }));
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setCurrentUser(null);
     setAuthToken(null);
     localStorage.removeItem('spotpop_token');
     setIsAccountOpen(false);
-    loadCanvasData();
+    setSelectedCreatorUsername(null);
+    setSelectedSpot(null);
+    setPendingFriendRequestsCount(0);
+    setUnreadActivityCount(0);
+    // Reload canvas spots live so private spots immediately lock
+    await loadCanvasData();
+    window.dispatchEvent(new CustomEvent('spotpop:refresh', { detail: { type: 'logout' } }));
+  };
+
+  // User permanently deletes their account: instant canvas purge & session cleanup
+  const handleAccountDeleted = async (deletedSpotIds: string[]) => {
+    setSpots(prev => prev.filter(s => !deletedSpotIds.includes(s.id) && s.ownerId !== currentUser?.id));
+    setCurrentUser(null);
+    setAuthToken(null);
+    localStorage.removeItem('spotpop_token');
+    setIsAccountOpen(false);
+    setSelectedCreatorUsername(null);
+    setSelectedSpot(null);
+    setPendingFriendRequestsCount(0);
+    setUnreadActivityCount(0);
+    await loadCanvasData();
+    window.dispatchEvent(new CustomEvent('spotpop:refresh', { detail: { type: 'account_deleted' } }));
   };
 
   // Flying Camera Helper with dynamic pulsing neon highlight
@@ -311,7 +351,7 @@ export function App() {
   };
 
   // Open Creation flow - requires user to be logged in
-  const handleStartCreate = (tier?: ProductTier) => {
+  const handleStartCreate = (tier?: ProductTier, nearSpot?: Spot | null) => {
     if (!currentUser) {
       setAuthNoticeMessage('Sign in or create an account to claim your permanent spot on the wall!');
       setIsAccountOpen(true);
@@ -319,6 +359,7 @@ export function App() {
     }
     const chosen = tier || selectedTier;
     setEditingSpot(null);
+    setClaimNearSpot(nearSpot !== undefined ? nearSpot : null);
     setCreateModalTier(chosen);
     setIsCreateModalOpen(true);
   };
@@ -336,10 +377,15 @@ export function App() {
     setIsCreateModalOpen(true);
   };
 
-  // Permanently delete a spot from canvas and backend
+  // Permanently delete a spot from canvas and backend with instant zero-refresh reactivity
   const handleDeleteSpot = async (spot: Spot) => {
     if (!currentUser) return;
-    await api.deleteSpot(spot.id, authToken || undefined);
+    try {
+      await api.deleteSpot(spot.id, authToken || undefined);
+    } catch (err) {
+      console.error('Failed to delete spot from backend:', err);
+    }
+    // Instantly remove from local canvas state
     setSpots(prev => prev.filter(s => s.id !== spot.id));
     if (selectedSpot?.id === spot.id) {
       setSelectedSpot(null);
@@ -348,29 +394,52 @@ export function App() {
       ...prev,
       ownedSpotIds: prev.ownedSpotIds?.filter(id => id !== spot.id) || [],
     } : null);
+    setStats(prev => prev ? {
+      ...prev,
+      claimedCount: Math.max(0, prev.claimedCount - 1),
+      spotsLeft: prev.spotsLeft + 1,
+      bigPopCount: spot.tier === 'big_pop' ? Math.max(0, prev.bigPopCount - 1) : prev.bigPopCount,
+      miniPopCount: spot.tier !== 'big_pop' ? Math.max(0, prev.miniPopCount - 1) : prev.miniPopCount,
+    } : null);
     loadCanvasData();
+    window.dispatchEvent(new CustomEvent('spotpop:refresh', { detail: { type: 'spot_deleted', spotId: spot.id } }));
   };
 
-  // When spot is created or updated by backend
+  // When spot is created or updated by backend: instant live reactivity
   const handleSpotSaved = (savedSpot: Spot) => {
     if (editingSpot) {
-      // Updated existing spot
+      // Updated existing spot: immediately reflect in all spots
       setSpots(prev => prev.map(s => s.id === savedSpot.id ? savedSpot : s));
       if (selectedSpot?.id === savedSpot.id) {
         setSelectedSpot(savedSpot);
       }
       setEditingSpot(null);
+      loadCanvasData();
+      window.dispatchEvent(new CustomEvent('spotpop:refresh', { detail: { type: 'spot_updated', spot: savedSpot } }));
       flyToSpot(savedSpot);
     } else {
-      // Newly created spot
-      setSpots(prev => [savedSpot, ...prev]);
+      // Newly created spot: prepend immediately to canvas
+      setSpots(prev => {
+        if (prev.some(s => s.id === savedSpot.id)) {
+          return prev.map(s => s.id === savedSpot.id ? savedSpot : s);
+        }
+        return [savedSpot, ...prev];
+      });
       if (currentUser) {
         setCurrentUser(prev => prev ? {
           ...prev,
           ownedSpotIds: [...(prev.ownedSpotIds || []), savedSpot.id],
         } : null);
       }
+      setStats(prev => prev ? {
+        ...prev,
+        claimedCount: prev.claimedCount + 1,
+        spotsLeft: Math.max(0, prev.spotsLeft - 1),
+        bigPopCount: savedSpot.tier === 'big_pop' ? prev.bigPopCount + 1 : prev.bigPopCount,
+        miniPopCount: savedSpot.tier !== 'big_pop' ? prev.miniPopCount + 1 : prev.miniPopCount,
+      } : null);
       loadCanvasData();
+      window.dispatchEvent(new CustomEvent('spotpop:refresh', { detail: { type: 'spot_created', spot: savedSpot } }));
 
       // Fly smoothly directly to the newly claimed coordinate!
       flyToSpot(savedSpot);
@@ -398,6 +467,10 @@ export function App() {
         showMinimap={showMinimap}
         onToggleMinimap={() => setShowMinimap(prev => !prev)}
         targetFocus={targetFocus}
+        onOpenHelpReport={() => {
+          setHelpReportSpotId(null);
+          setIsHelpReportOpen(true);
+        }}
       />
 
       {/* Top Header Bar with Logo and Stats */}
@@ -505,212 +578,256 @@ export function App() {
         >
           Content Policy
         </button>
+        <span>·</span>
+        <button
+          onClick={() => {
+            setHelpReportSpotId(null);
+            setIsHelpReportOpen(true);
+          }}
+          className="hover:text-pink-400 text-pink-400 font-semibold transition-colors flex items-center gap-1"
+          title="Report an issue or get help from admin"
+        >
+          <span>Help &amp; Report</span>
+        </button>
       </div>
 
       {/* ================= MODALS & DRAWERS (LAZY-LOADED) ================= */}
       <Suspense fallback={null}>
         {/* Creation / Edit Modal */}
-      {isCreateModalOpen && (
-        <CreateSpotModal
-          isOpen={isCreateModalOpen}
-          onClose={() => {
-            setIsCreateModalOpen(false);
-            setEditingSpot(null);
-          }}
-          initialTier={createModalTier}
-          onSuccess={handleSpotSaved}
-          editSpot={editingSpot}
-          authToken={authToken}
-          currentUser={currentUser}
-        />
-      )}
-
-      {/* Spot Detail Modal */}
-      <SpotDetailModal
-        spot={selectedSpot}
-        currentUser={currentUser}
-        authToken={authToken}
-        onClose={() => setSelectedSpot(null)}
-        onSearchTag={(tag) => {
-          setSelectedSpot(null);
-          setSearchInitialQuery(tag);
-          setIsSearchOpen(true);
-        }}
-        onOpenShareKit={(spot) => {
-          setSelectedSpot(null);
-          setShareKitSpot(spot);
-        }}
-        onFlyToSpot={flyToSpot}
-        onOpenCreatorProfile={(username) => {
-          setSelectedCreatorUsername(username);
-        }}
-        onEditSpot={handleEditSpot}
-        onDeleteSpot={handleDeleteSpot}
-        onRequireLogin={() => setIsAccountOpen(true)}
-        onStartCreate={() => {
-          setSelectedSpot(null);
-          handleStartCreate();
-        }}
-        onClaimNearby={(neighbor) => {
-          setSelectedSpot(null);
-          setTargetFocus({ x: neighbor.x + 190, y: neighbor.y, zoom: 1.25, timestamp: Date.now() });
-          handleStartCreate();
-        }}
-        onFollowChange={(creatorName) => {
-          setSpots(prev => prev.map(s => s.creatorName.toLowerCase() === creatorName.toLowerCase() ? { ...s, isLocked: false } : s));
-          if (selectedSpot && selectedSpot.creatorName.toLowerCase() === creatorName.toLowerCase()) {
-            setSelectedSpot(prev => prev ? { ...prev, isLocked: false } : null);
-          }
-        }}
-      />
-
-      {/* Viral Share Kit Modal */}
-      {shareKitSpot && (
-        <ViralShareKitModal
-          isOpen={!!shareKitSpot}
-          onClose={() => setShareKitSpot(null)}
-          spot={shareKitSpot}
-        />
-      )}
-
-      {/* Universal Search & Discovery Drawer */}
-      <SearchDrawer
-        isOpen={isSearchOpen}
-        initialQuery={searchInitialQuery}
-        onClose={() => {
-          setIsSearchOpen(false);
-          setSearchInitialQuery('');
-        }}
-        onSelectSpot={(spot) => {
-          flyToSpot(spot);
-        }}
-        onSelectCreator={(username) => {
-          setSelectedCreatorUsername(username);
-        }}
-      />
-
-      {/* Live Canvas Activity Drawer */}
-      <ActivityDrawer
-        isOpen={isActivityOpen}
-        currentUser={currentUser}
-        authToken={authToken}
-        onClose={() => setIsActivityOpen(false)}
-        onUpdateUnreadCount={setUnreadActivityCount}
-        onSelectSpotById={(spotId) => {
-          const spot = spots.find(s => s.id === spotId);
-          if (spot) flyToSpot(spot);
-        }}
-      />
-
-      {/* Creator Profile Modal */}
-      {selectedCreatorUsername && (
-        <CreatorProfileModal
-          username={selectedCreatorUsername}
-          currentUser={currentUser}
-          authToken={authToken}
-          onClose={() => setSelectedCreatorUsername(null)}
-          onSelectSpot={flyToSpot}
-          onOpenStories={(spotId) => {
-            setStoriesInitialSpotId(spotId || null);
-            setIsStoriesOpen(true);
-          }}
-          onProfileUpdated={(updated) => {
-            setCurrentUser(prev => prev ? { ...prev, ...updated } : prev);
-          }}
-          onOpenAccountModal={() => setIsAccountOpen(true)}
-          onLogout={handleLogout}
-        />
-      )}
-
-      {/* User Account / Login Drawer */}
-      <UserAccountModal
-        isOpen={isAccountOpen}
-        onClose={() => {
-          setIsAccountOpen(false);
-          setAuthNoticeMessage(null);
-        }}
-        currentUser={currentUser}
-        allSpots={spots}
-        noticeMessage={authNoticeMessage}
-        onLoginSuccess={handleLoginSuccess}
-        onLogout={handleLogout}
-        onSelectSpot={flyToSpot}
-        onEditSpot={handleEditSpot}
-        onDeleteSpot={handleDeleteSpot}
-        onStartCreate={() => handleStartCreate()}
-        onOpenCreatorProfile={(u) => setSelectedCreatorUsername(u)}
-      />
-
-      {/* Admin Panel Modal */}
-      <AdminPanelModal
-        isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
-        onRefreshSpots={loadCanvasData}
-        onSelectSpot={flyToSpot}
-      />
-
-      {/* Friends & Connections Modal */}
-      <FriendsModal
-        isOpen={isFriendsOpen}
-        onClose={() => setIsFriendsOpen(false)}
-        currentUser={currentUser}
-        authToken={authToken}
-        allSpots={spots}
-        onSelectSpot={flyToSpot}
-        onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
-        onRequireLogin={() => setIsAccountOpen(true)}
-        onFollowChange={() => {
-          loadCanvasData();
-        }}
-        onRefreshSpots={loadCanvasData}
-      />
-
-      {/* Live Friend & Follow Real-Time Notification Toast */}
-      {liveNotificationToast && (
-        <div className="fixed top-18 right-4 sm:right-6 z-[100] max-w-sm p-4 rounded-2xl bg-gradient-to-r from-[#171A29] to-[#0E101B] border border-cyan-400/40 text-white shadow-2xl shadow-cyan-950/60 flex items-center gap-3 animate-fade-in backdrop-blur-md">
-          <span className="text-2xl shrink-0">📬</span>
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] font-bold text-cyan-300 uppercase tracking-wider">Friend Alert</div>
-            <div className="text-xs font-semibold text-white truncate">{liveNotificationToast.message}</div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setLiveNotificationToast(null);
-              setIsFriendsOpen(true);
+        {isCreateModalOpen && (
+          <CreateSpotModal
+            isOpen={isCreateModalOpen}
+            onClose={() => {
+              setIsCreateModalOpen(false);
+              setEditingSpot(null);
+              setClaimNearSpot(null);
             }}
-            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#0095F6] to-[#00F0FF] text-black text-xs font-bold shadow-md hover:opacity-95 transition-all cursor-pointer"
-          >
-            View
-          </button>
-        </div>
-      )}
+            initialTier={createModalTier}
+            onSuccess={handleSpotSaved}
+            editSpot={editingSpot}
+            authToken={authToken}
+            currentUser={currentUser}
+            preferredNearSpot={claimNearSpot}
+          />
+        )}
 
-      {/* Transparency Policies Modal */}
-      <PolicyModal
-        isOpen={policyModal.isOpen}
-        initialTab={policyModal.tab}
-        onClose={() => setPolicyModal({ isOpen: false, tab: 'terms' })}
-      />
+        {/* Spot Detail Modal */}
+        <SpotDetailModal
+          spot={selectedSpot}
+          currentUser={currentUser}
+          authToken={authToken}
+          onClose={() => setSelectedSpot(null)}
+          onSearchTag={(tag) => {
+            setSelectedSpot(null);
+            setSearchInitialQuery(tag);
+            setIsSearchOpen(true);
+          }}
+          onOpenShareKit={(spot) => {
+            setSelectedSpot(null);
+            setShareKitSpot(spot);
+          }}
+          onFlyToSpot={flyToSpot}
+          onOpenCreatorProfile={(username) => {
+            setSelectedCreatorUsername(username);
+          }}
+          onEditSpot={handleEditSpot}
+          onDeleteSpot={handleDeleteSpot}
+          onRequireLogin={() => setIsAccountOpen(true)}
+          onStartCreate={() => {
+            setSelectedSpot(null);
+            handleStartCreate();
+          }}
+          onClaimNearby={(neighbor) => {
+            setSelectedSpot(null);
+            setTargetFocus({ x: neighbor.x + 190, y: neighbor.y, zoom: 1.25, timestamp: Date.now() });
+            handleStartCreate(undefined, neighbor);
+          }}
+          onFollowChange={(creatorName) => {
+            setSpots(prev => prev.map(s => s.creatorName.toLowerCase() === creatorName.toLowerCase() ? { ...s, isLocked: false } : s));
+            if (selectedSpot && selectedSpot.creatorName.toLowerCase() === creatorName.toLowerCase()) {
+              setSelectedSpot(prev => prev ? { ...prev, isLocked: false } : null);
+            }
+          }}
+        />
 
-      {/* Pop Stories Full-Screen Vertical Feed Modal */}
-      <PopStoriesModal
-        isOpen={isStoriesOpen}
-        initialSpotId={storiesInitialSpotId}
-        currentUser={currentUser}
-        authToken={authToken}
-        onRequireLogin={() => setIsAccountOpen(true)}
-        onClose={() => {
-          setIsStoriesOpen(false);
-          setStoriesInitialSpotId(null);
-        }}
-        spots={spots}
-        onFlyToSpot={flyToSpot}
-        onSelectSpot={(spot) => setSelectedSpot(spot)}
-        onOpenShareKit={(spot) => setShareKitSpot(spot)}
-        onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
-        onStartCreate={() => handleStartCreate()}
-      />
+        {/* Viral Share Kit Modal */}
+        {shareKitSpot && (
+          <ViralShareKitModal
+            isOpen={!!shareKitSpot}
+            onClose={() => setShareKitSpot(null)}
+            spot={shareKitSpot}
+          />
+        )}
+
+        {/* Universal Search & Discovery Drawer */}
+        <SearchDrawer
+          isOpen={isSearchOpen}
+          initialQuery={searchInitialQuery}
+          onClose={() => {
+            setIsSearchOpen(false);
+            setSearchInitialQuery('');
+          }}
+          onSelectSpot={(spot) => {
+            flyToSpot(spot);
+          }}
+          onSelectCreator={(username) => {
+            setSelectedCreatorUsername(username);
+          }}
+        />
+
+        {/* Live Canvas Activity Drawer */}
+        <ActivityDrawer
+          isOpen={isActivityOpen}
+          currentUser={currentUser}
+          authToken={authToken}
+          onClose={() => setIsActivityOpen(false)}
+          onUpdateUnreadCount={setUnreadActivityCount}
+          onSelectSpotById={(spotId) => {
+            const spot = spots.find(s => s.id === spotId);
+            if (spot) flyToSpot(spot);
+          }}
+        />
+
+        {/* Creator Profile Modal */}
+        {selectedCreatorUsername && (
+          <CreatorProfileModal
+            username={selectedCreatorUsername}
+            currentUser={currentUser}
+            authToken={authToken}
+            canvasSpots={spots}
+            onClose={() => setSelectedCreatorUsername(null)}
+            onSelectSpot={flyToSpot}
+            onOpenStories={(spotId) => {
+              setStoriesInitialSpotId(spotId || null);
+              setIsStoriesOpen(true);
+            }}
+            onProfileUpdated={(updated) => {
+              setCurrentUser(prev => prev ? { ...prev, ...updated } : prev);
+            }}
+            onOpenAccountModal={() => setIsAccountOpen(true)}
+            onLogout={handleLogout}
+          />
+        )}
+
+        {/* User Account / Login Drawer */}
+        <UserAccountModal
+          isOpen={isAccountOpen}
+          onClose={() => {
+            setIsAccountOpen(false);
+            setAuthNoticeMessage(null);
+          }}
+          currentUser={currentUser}
+          allSpots={spots}
+          noticeMessage={authNoticeMessage}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={handleLogout}
+          onSelectSpot={flyToSpot}
+          onEditSpot={handleEditSpot}
+          onDeleteSpot={handleDeleteSpot}
+          onStartCreate={() => handleStartCreate()}
+          onOpenCreatorProfile={(u) => setSelectedCreatorUsername(u)}
+          onAccountDeleted={handleAccountDeleted}
+          onOpenHelpReport={() => {
+            setHelpReportSpotId(null);
+            setIsHelpReportOpen(true);
+          }}
+        />
+
+        {/* Admin Panel Modal */}
+        <AdminPanelModal
+          isOpen={isAdminOpen}
+          onClose={() => setIsAdminOpen(false)}
+          onRefreshSpots={loadCanvasData}
+          onSelectSpot={flyToSpot}
+        />
+
+        {/* Friends & Connections Modal */}
+        <FriendsModal
+          isOpen={isFriendsOpen}
+          onClose={() => setIsFriendsOpen(false)}
+          currentUser={currentUser}
+          authToken={authToken}
+          allSpots={spots}
+          onSelectSpot={flyToSpot}
+          onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
+          onRequireLogin={() => setIsAccountOpen(true)}
+          onFollowChange={() => {
+            loadCanvasData();
+          }}
+          onRefreshSpots={loadCanvasData}
+        />
+
+        {/* User Account / Login Drawer */}
+        <UserAccountModal
+          isOpen={isAccountOpen}
+          onClose={() => {
+            setIsAccountOpen(false);
+            setAuthNoticeMessage(null);
+          }}
+          currentUser={currentUser}
+          allSpots={spots}
+          noticeMessage={authNoticeMessage}
+          onLoginSuccess={handleLoginSuccess}
+          onLogout={handleLogout}
+          onSelectSpot={flyToSpot}
+          onEditSpot={handleEditSpot}
+          onDeleteSpot={handleDeleteSpot}
+          onStartCreate={() => handleStartCreate()}
+          onOpenCreatorProfile={(u) => setSelectedCreatorUsername(u)}
+          onAccountDeleted={handleAccountDeleted}
+          onOpenHelpReport={() => {
+            setHelpReportSpotId(null);
+            setIsHelpReportOpen(true);
+          }}
+        />
+
+        {/* Transparency Policies Modal */}
+        <PolicyModal
+          isOpen={policyModal.isOpen}
+          initialTab={policyModal.tab}
+          onClose={() => setPolicyModal({ isOpen: false, tab: 'terms' })}
+        />
+
+        {/* Pop Stories Full-Screen Vertical Feed Modal */}
+        <PopStoriesModal
+          isOpen={isStoriesOpen}
+          initialSpotId={storiesInitialSpotId}
+          currentUser={currentUser}
+          authToken={authToken}
+          onRequireLogin={() => setIsAccountOpen(true)}
+          onClose={() => {
+            setIsStoriesOpen(false);
+            setStoriesInitialSpotId(null);
+          }}
+          spots={spots}
+          onFlyToSpot={flyToSpot}
+          onSelectSpot={(spot) => setSelectedSpot(spot)}
+          onOpenShareKit={(spot) => setShareKitSpot(spot)}
+          onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
+          onStartCreate={() => handleStartCreate()}
+        />
+
+        {/* Help & Issue Report Modal */}
+        <HelpReportModal
+          isOpen={isHelpReportOpen}
+          onClose={() => {
+            setIsHelpReportOpen(false);
+            setHelpReportSpotId(null);
+          }}
+          currentUser={currentUser}
+          initialSpotId={helpReportSpotId}
+        />
+
+        {/* Help & Issue Report Modal */}
+        <HelpReportModal
+          isOpen={isHelpReportOpen}
+          onClose={() => {
+            setIsHelpReportOpen(false);
+            setHelpReportSpotId(null);
+          }}
+          currentUser={currentUser}
+          initialSpotId={helpReportSpotId}
+        />
       </Suspense>
     </div>
   );
