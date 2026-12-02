@@ -1,36 +1,105 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert';
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+
+function extractCookieHeader(res: Response): string {
+  const setCookies = typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie()
+    : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie') as string] : []);
+  return setCookies
+    .map(raw => raw.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
 
 describe('Live HTTP API Concurrent Pop Creation Pipeline', () => {
-  it('handles 10 simultaneous HTTP order creation and payment verifications without errors', async () => {
-    const BASE_URL = 'http://localhost:3000/api';
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spotpop-live-http-'));
+  const tempDbFile = path.join(tempDir, 'test-live-http-db.json');
 
-    // Verify local dev server is responding
-    const pingRes = await fetch(`${BASE_URL}/spots?limit=1`).catch(() => null);
-    if (!pingRes || !pingRes.ok) {
-      console.log('Dev server not reachable directly via http://localhost:3000; skipping live HTTP test');
-      return;
+  let server: http.Server;
+  let baseUrl = '';
+  const prevKeyId = process.env.RAZORPAY_KEY_ID;
+  const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+  const origFetch = globalThis.fetch;
+
+  before(async () => {
+    process.env.SPOTPOP_DB_FILE = tempDbFile;
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_live_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_live_secret';
+
+    let rzpCounter = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === 'https://api.razorpay.com/v1/orders') {
+        rzpCounter += 1;
+        return new Response(
+          JSON.stringify({ id: `order_rzp_live_${Date.now()}_${rzpCounter}` }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const apiMod = await import('../server/api.ts');
+    const app = express();
+    app.use(express.json({ limit: '10mb' }));
+    app.use('/api', apiMod.apiRouter);
+
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const addr = server.address() as any;
+        baseUrl = `http://127.0.0.1:${addr.port}/api`;
+        resolve();
+      });
+    });
+  });
+
+  after(async () => {
+    globalThis.fetch = origFetch;
+    if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKeyId;
+    if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup errors
+    }
+  });
 
-    // Login user1 to get auth token
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
+  it('handles 10 simultaneous HTTP order creation and payment verifications without errors', async () => {
+    const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user1' }),
+      body: JSON.stringify({
+        email: 'live_concurrent@example.com',
+        username: 'live_concurrent',
+        displayName: 'Live Concurrent',
+        password: 'ValidUserPass123!',
+      }),
     });
-    const loginData = await loginRes.json();
-    assert.ok(loginData.token, 'Must receive auth token for user1');
+    assert.strictEqual(regRes.status, 200);
+    const cookie = extractCookieHeader(regRes);
+    const regData = await regRes.json();
+    const csrfToken = regData.csrfToken as string;
+    assert.ok(cookie && csrfToken);
 
-    const createdSpots: any[] = [];
-
-    // Fire 10 simultaneous orders concurrently
     const orderPromises = Array.from({ length: 10 }).map(async (_, idx) => {
       const tier = idx % 2 === 0 ? 'mini_pop' : 'big_pop';
-      const orderRes = await fetch(`${BASE_URL}/orders/create`, {
+      const orderRes = await fetch(`${baseUrl}/orders/create`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${loginData.token}`,
+          Cookie: cookie,
+          'X-CSRF-Token': csrfToken,
         },
         body: JSON.stringify({
           productId: tier,
@@ -47,18 +116,24 @@ describe('Live HTTP API Concurrent Pop Creation Pipeline', () => {
       assert.strictEqual(orderRes.status, 200, `Order creation must return 200 (error: ${JSON.stringify(orderData)})`);
       assert.ok(orderData.order?.id, 'Order ID must be generated');
 
-      // Immediately verify payment
-      const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
+      const paymentId = `pay_${Date.now()}_${idx}`;
+      const validSig = crypto
+        .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+        .update(`${orderData.order.razorpayOrderId}|${paymentId}`)
+        .digest('hex');
+
+      const verifyRes = await fetch(`${baseUrl}/orders/verify`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${loginData.token}`,
+          Cookie: cookie,
+          'X-CSRF-Token': csrfToken,
         },
         body: JSON.stringify({
           orderId: orderData.order.id,
-          razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}_${idx}`,
-          razorpayPaymentId: `pay_${Date.now()}_${idx}`,
-          razorpaySignature: 'simulated_test_pass',
+          razorpayOrderId: orderData.order.razorpayOrderId,
+          razorpayPaymentId: paymentId,
+          razorpaySignature: validSig,
         }),
       });
 
@@ -67,14 +142,12 @@ describe('Live HTTP API Concurrent Pop Creation Pipeline', () => {
       assert.ok(verifyData.spot, 'Spot must be created upon verification');
       assert.strictEqual(verifyData.success, true);
 
-      createdSpots.push(verifyData.spot);
       return verifyData.spot;
     });
 
     const results = await Promise.all(orderPromises);
     assert.strictEqual(results.length, 10, 'All 10 spots must succeed concurrently');
 
-    // Verify zero spatial collision among all 10 live created spots
     for (let i = 0; i < results.length; i++) {
       for (let j = i + 1; j < results.length; j++) {
         const a = results[i];
@@ -88,11 +161,13 @@ describe('Live HTTP API Concurrent Pop Creation Pipeline', () => {
       }
     }
 
-    // Cleanup created test spots
     for (const spot of results) {
-      await fetch(`${BASE_URL}/spots/${spot.id}`, {
+      await fetch(`${baseUrl}/spots/${spot.id}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${loginData.token}` },
+        headers: {
+          Cookie: cookie,
+          'X-CSRF-Token': csrfToken,
+        },
       });
     }
   });

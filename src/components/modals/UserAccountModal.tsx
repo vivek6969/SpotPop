@@ -22,16 +22,7 @@ import {
   Mic,
   Flag,
   HelpCircle,
-  Zap,
 } from 'lucide-react';
-
-const TEST_ACCOUNTS = [
-  { username: 'user1', label: 'User 1', role: 'Explorer', icon: '👤', color: 'from-pink-500 to-rose-500' },
-  { username: 'user2', label: 'User 2', role: 'Creator', icon: '🎨', color: 'from-purple-500 to-indigo-500' },
-  { username: 'user3', label: 'User 3', role: 'Curator', icon: '🎵', color: 'from-cyan-500 to-blue-500' },
-  { username: 'user4', label: 'User 4', role: 'Collector', icon: '📸', color: 'from-emerald-500 to-teal-500' },
-  { username: 'user5', label: 'User 5', role: 'Designer', icon: '✨', color: 'from-amber-500 to-orange-500' },
-];
 
 interface UserAccountModalProps {
   isOpen: boolean;
@@ -39,7 +30,7 @@ interface UserAccountModalProps {
   currentUser: User | null;
   allSpots: Spot[];
   noticeMessage?: string | null;
-  onLoginSuccess: (user: User, token: string, rememberMe?: boolean) => void;
+  onLoginSuccess: (user: User, token?: string, rememberMe?: boolean) => void;
   onLogout: () => void;
   onSelectSpot: (spot: Spot) => void;
   onEditSpot?: (spot: Spot) => void;
@@ -181,64 +172,9 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
     setLoading(true);
     try {
       const res = await api.login(email, password);
-      if (rememberMe) {
-        localStorage.setItem('spotpop_token', res.token);
-        sessionStorage.removeItem('spotpop_token');
-      } else {
-        sessionStorage.setItem('spotpop_token', res.token);
-        localStorage.removeItem('spotpop_token');
-      }
       onLoginSuccess(res.user, res.token, rememberMe);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickDemoLogin = async (demoEmail: string) => {
-    setError(null);
-    setEmail(demoEmail);
-    setPassword('demo123');
-    setLoading(true);
-    try {
-      const res = await api.login(demoEmail, 'demo123');
-      if (rememberMe) {
-        localStorage.setItem('spotpop_token', res.token);
-      } else {
-        sessionStorage.setItem('spotpop_token', res.token);
-      }
-      onLoginSuccess(res.user, res.token, rememberMe);
-    } catch (err: any) {
-      setError(err.message || 'Quick demo login failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleInstantLogin = async (targetUsername: string) => {
-    setError(null);
-    setLoading(true);
-    try {
-      let res;
-      try {
-        res = await api.instantLogin(targetUsername);
-      } catch (instantErr) {
-        // Fallback to standard login with test password test123 or demo123
-        try {
-          res = await api.login(targetUsername, 'test123');
-        } catch (_) {
-          res = await api.login(`${targetUsername}@spotpop.in`, 'test123');
-        }
-      }
-      if (rememberMe) {
-        localStorage.setItem('spotpop_token', res.token);
-      } else {
-        sessionStorage.setItem('spotpop_token', res.token);
-      }
-      onLoginSuccess(res.user, res.token, rememberMe);
-    } catch (err: any) {
-      setError(err.message || `Instant login for @${targetUsername} failed.`);
     } finally {
       setLoading(false);
     }
@@ -250,8 +186,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
       setError('Please fill in all required fields including password.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (password.length < 10) {
+      setError('Password must be at least 10 characters long.');
       return;
     }
     if (password !== confirmPassword) {
@@ -267,11 +203,6 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
         displayName,
         password,
       });
-      if (rememberMe) {
-        localStorage.setItem('spotpop_token', res.token);
-      } else {
-        sessionStorage.setItem('spotpop_token', res.token);
-      }
       onLoginSuccess(res.user, res.token, rememberMe);
     } catch (err: any) {
       setError(err.message || 'Registration failed.');
@@ -501,46 +432,6 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                 </button>
               </div>
 
-              {/* Quick Switch Test Account (Instant 1-Click Login for user1 .. user5) */}
-              <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-pink-300 flex items-center gap-1.5 uppercase tracking-wider">
-                    <Zap size={13} className="text-pink-400" />
-                    <span>Switch Test Account</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-bold">
-                    1-Click Instant
-                  </span>
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {TEST_ACCOUNTS.map((tl) => {
-                    const isCurrent = currentUser.username.toLowerCase() === tl.username;
-                    return (
-                      <button
-                        key={tl.username}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => handleInstantLogin(tl.username)}
-                        className={`p-2 rounded-xl border text-center transition-all cursor-pointer active:scale-95 flex flex-col items-center justify-center ${
-                          isCurrent
-                            ? 'bg-gradient-to-r from-[#FF2E93]/25 to-purple-600/25 border-pink-400/60 text-white ring-2 ring-pink-500/40 shadow-sm'
-                            : 'bg-white/5 hover:bg-white/10 hover:border-white/20 border-white/10 text-slate-300 hover:text-white'
-                        }`}
-                        title={isCurrent ? `Currently signed in as @${tl.username}` : `Switch to @${tl.username}`}
-                      >
-                        <div className="text-base sm:text-lg">{tl.icon}</div>
-                        <div className="text-[11px] font-bold truncate mt-0.5">{tl.username}</div>
-                        <div className="text-[9px] text-slate-400 truncate">{tl.label}</div>
-                        {isCurrent && (
-                          <span className="mt-1 px-1.5 py-0.2 rounded-full bg-pink-500 text-white text-[8px] font-extrabold uppercase">
-                            Active
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
               <div>
                 <div className="flex items-center justify-between mb-2.5">
                   <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
@@ -818,7 +709,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                         type="text"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="e.g. vivek@spotpop.in or vivek"
+                        placeholder="you@example.com or username"
                         required
                         className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:border-[#FF2E93] focus:bg-white/10 focus:outline-hidden transition-all"
                       />
@@ -830,9 +721,6 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       <label className="text-xs font-semibold text-slate-300">
                         Password
                       </label>
-                      <span className="text-[10px] text-slate-500">
-                        (Demo accounts: demo123)
-                      </span>
                     </div>
                     <div className="relative">
                       <input
@@ -880,77 +768,6 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       <span>Sign In to SpotPop →</span>
                     )}
                   </button>
-
-                  {/* 5 Instant Test User Logins (user1, user2, user3, user4, user5) */}
-                  <div className="pt-3 border-t border-white/10 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="text-[11px] font-bold text-pink-400 uppercase tracking-wider flex items-center gap-1.5">
-                        <Zap size={13} className="text-pink-400" />
-                        <span>Instant Test Login (1-Click)</span>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 text-[10px] font-bold">
-                        5 Test Users
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {TEST_ACCOUNTS.map((tl) => (
-                        <button
-                          key={tl.username}
-                          type="button"
-                          disabled={loading}
-                          onClick={() => handleInstantLogin(tl.username)}
-                          className="p-2 rounded-xl bg-white/[0.04] hover:bg-pink-500/15 border border-white/10 hover:border-pink-500/40 text-center transition-all cursor-pointer group active:scale-95 shadow-sm"
-                          title={`Instant 1-Click Login as @${tl.username}`}
-                        >
-                          <div className="text-base sm:text-lg group-hover:scale-110 transition-transform">
-                            {tl.icon}
-                          </div>
-                          <div className="text-[11px] font-bold text-white mt-1 group-hover:text-pink-300 truncate">
-                            {tl.username}
-                          </div>
-                          <div className="text-[9px] text-slate-400 font-medium truncate">
-                            {tl.label}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Pre-existing Demo Accounts */}
-                    <div className="pt-2 border-t border-white/5">
-                      <div className="text-[10px] font-semibold text-slate-500 mb-1.5 uppercase tracking-wider text-center">
-                        Or Demo Accounts
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDemoLogin('vivek@spotpop.in')}
-                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
-                        >
-                          <div className="text-xs font-bold text-white">⚡ Vivek</div>
-                          <div className="text-[9px] text-slate-400">Creator</div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDemoLogin('admin@spotpop.in')}
-                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
-                        >
-                          <div className="text-xs font-bold text-white">👑 Admin</div>
-                          <div className="text-[9px] text-slate-400">Moderator</div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDemoLogin('riya@spotpop.in')}
-                          className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-center transition-all cursor-pointer group"
-                        >
-                          <div className="text-xs font-bold text-white">🌸 Riya</div>
-                          <div className="text-[9px] text-slate-400">Artist</div>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
                 </form>
               ) : (
                 // REGISTER FORM
@@ -963,7 +780,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g. Vivek Rathod"
+                      placeholder="Your Name"
                       required
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:border-[#FF2E93] focus:outline-hidden"
                     />
@@ -985,7 +802,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                         value={username}
                         maxLength={30}
                         onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ''))}
-                        placeholder="vivek"
+                        placeholder="username"
                         required
                         className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm font-mono focus:border-[#FF2E93] focus:outline-hidden"
                       />
@@ -1023,7 +840,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="e.g. vivek@gmail.com"
+                      placeholder="you@example.com"
                       required
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:border-[#FF2E93] focus:outline-hidden"
                     />
@@ -1038,7 +855,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Choose a password"
+                        placeholder="Minimum 10 characters"
+                        minLength={10}
                         className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:border-[#FF2E93] focus:outline-hidden"
                       />
                       <button

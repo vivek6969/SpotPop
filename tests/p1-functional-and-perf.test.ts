@@ -16,6 +16,16 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
   let baseUrl = '';
   let db: any;
 
+  const extractCookieHeader = (res: Response): string => {
+    const setCookies = typeof res.headers.getSetCookie === 'function'
+      ? res.headers.getSetCookie()
+      : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie') as string] : []);
+    return setCookies
+      .map(raw => raw.split(';')[0].trim())
+      .filter(Boolean)
+      .join('; ');
+  };
+
   before(async () => {
     process.env.SPOTPOP_DB_FILE = tempDbFile;
 
@@ -70,7 +80,7 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
   });
 
   it('2. Supports clearing audio (audio: null) and avatarUrl: "" and returns own private spots in /user/my-spots', async () => {
-    const reg = await (await fetch(`${baseUrl}/auth/register`, {
+    const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -79,20 +89,24 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
         displayName: 'P1 Owner',
         password: 'Password!123',
       }),
-    })).json();
+    });
+    assert.strictEqual(regRes.status, 200);
+    const regCookie = extractCookieHeader(regRes);
+    const reg = await regRes.json();
 
     // Clear avatarUrl with empty string
     const profRes = await fetch(`${baseUrl}/creators/me`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${reg.token}`,
+        Cookie: regCookie,
+        'X-CSRF-Token': reg.csrfToken,
       },
       body: JSON.stringify({ avatarUrl: '' }),
     });
     assert.strictEqual(profRes.status, 200);
     const profData = await profRes.json();
-    assert.strictEqual(profData.user.avatarUrl, '');
+    assert.strictEqual(profData.user.avatarUrl, undefined);
     assert.strictEqual(profData.user.passwordHash, undefined);
 
     // Seed private spot with audio
@@ -138,7 +152,7 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
 
     // /user/my-spots includes own private spot unlocked
     const myRes = await fetch(`${baseUrl}/user/my-spots`, {
-      headers: { Authorization: `Bearer ${reg.token}` },
+      headers: { Cookie: regCookie },
     });
     assert.strictEqual(myRes.status, 200);
     const myData = await myRes.json();
@@ -151,7 +165,8 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${reg.token}`,
+        Cookie: regCookie,
+        'X-CSRF-Token': reg.csrfToken,
       },
       body: JSON.stringify({
         content: {
@@ -166,7 +181,42 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
   });
 
   it('3. Compresses large /api/spots JSON payloads with gzip and hydrates outgoing follow requests', async () => {
-    // Verify gzip compression on /api/spots (> 4 KB payload from default spots)
+    // Seed enough spots so /api/spots JSON exceeds 4096 bytes and triggers gzip compression
+    for (let i = 0; i < 15; i++) {
+      db.addSpot({
+        id: `sp_p1_gzip_${i}`,
+        x: 600 + i * 220,
+        y: 600,
+        width: 170,
+        height: 170,
+        tier: 'mini_pop',
+        slug: `sp-p1-gzip-${i}`,
+        rotation: 0,
+        shape: 'sticky',
+        background: '#FEF08A',
+        creatorName: 'p1owner',
+        ownerId: 'usr_p1_seed',
+        content: {
+          headline: `Gzip Payload Spot ${i}`,
+          text: 'Padding content to ensure the serialized JSON payload exceeds 4KB threshold for gzip compression.',
+          author: 'p1owner',
+          textColor: '#000',
+          fontFamily: 'Inter',
+          fontSize: 18,
+          alignment: 'center',
+          stickers: [],
+          frameStyle: 'tape',
+        },
+        createdAt: new Date().toISOString(),
+        status: 'published',
+        visibility: 'public',
+        moderationStatus: 'approved',
+        viewsCount: 0,
+        sharesCount: 0,
+      });
+    }
+
+    // Verify gzip compression on /api/spots (> 4 KB payload)
     const rawResp = await new Promise<{ headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
       http.get(`${baseUrl}/spots`, { headers: { 'Accept-Encoding': 'gzip' } }, (res) => {
         const chunks: Buffer[] = [];
@@ -181,7 +231,7 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
     assert.ok(Array.isArray(unzipped.spots));
 
     // Verify private account hides followers/following to stranger and exposes outgoingRequestedUsernames to requester
-    const alice = await (await fetch(`${baseUrl}/auth/register`, {
+    const aliceRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -190,8 +240,11 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
         displayName: 'P1 Alice',
         password: 'Password!123',
       }),
-    })).json();
-    const bob = await (await fetch(`${baseUrl}/auth/register`, {
+    });
+    const aliceCookie = extractCookieHeader(aliceRes);
+    const alice = await aliceRes.json();
+
+    const bobRes = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -200,21 +253,30 @@ describe('P1 Functional, UI Logic & Performance Regression Suite', () => {
         displayName: 'P1 Bob',
         password: 'Password!123',
       }),
-    })).json();
+    });
+    const bobCookie = extractCookieHeader(bobRes);
+    const bob = await bobRes.json();
 
     await fetch(`${baseUrl}/users/p1alice/privacy`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: aliceCookie,
+        'X-CSRF-Token': alice.csrfToken,
+      },
       body: JSON.stringify({ isPrivate: true }),
     });
 
     await fetch(`${baseUrl}/users/p1alice/follow`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${bob.token}` },
+      headers: {
+        Cookie: bobCookie,
+        'X-CSRF-Token': bob.csrfToken,
+      },
     });
 
     const bobNet = await (await fetch(`${baseUrl}/users/p1bob/network`, {
-      headers: { Authorization: `Bearer ${bob.token}` },
+      headers: { Cookie: bobCookie },
     })).json();
     assert.ok(
       Array.isArray(bobNet.outgoingRequestedUsernames) && bobNet.outgoingRequestedUsernames.includes('p1alice'),

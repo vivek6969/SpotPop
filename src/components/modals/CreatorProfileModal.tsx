@@ -430,7 +430,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
   // Save profile edits
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authToken) return;
+    if (!currentUser && !authToken) return;
 
     // Validate Instagram username if changed
     if (editUsername && editUsername.toLowerCase() !== profileData?.user?.username?.toLowerCase()) {
@@ -449,7 +449,7 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
     try {
       const { cleanText: cleanBio, hasVulgarity: bioHadVulgar } = checkAndSoftenVulgarity(editBio);
       const cleanDisplayName = softenVulgarText(editDisplayName);
-      const res = await api.updateCreatorProfile(authToken, {
+      const res = await api.updateCreatorProfile(authToken || undefined, {
         username: editUsername,
         displayName: cleanDisplayName,
         bio: cleanBio,
@@ -698,15 +698,15 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                 </div>
 
                 {/* Website Link */}
-                {profileData.user.websiteUrl && (
+                {profileData.user.websiteUrl && /^https?:\/\//i.test(profileData.user.websiteUrl) && (
                   <a
-                    href={profileData.user.websiteUrl.startsWith('http') ? profileData.user.websiteUrl : `https://${profileData.user.websiteUrl}`}
+                    href={profileData.user.websiteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-semibold text-[#0095F6] hover:underline flex items-center gap-1"
                   >
                     <span>🔗</span>
-                    <span>{profileData.user.websiteUrl.replace(/^https?:\/\//, '')}</span>
+                    <span>{profileData.user.websiteUrl.replace(/^https?:\/\//i, '')}</span>
                   </a>
                 )}
 

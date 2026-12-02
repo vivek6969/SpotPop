@@ -2,33 +2,59 @@ import crypto from 'crypto';
 import type { ProductTier } from '../src/types/index.ts';
 import { PRODUCTS } from '../src/types/index.ts';
 
-// Razorpay test credentials or environment variables
-const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_SpotPopTest2026';
-const RAZORPAY_KEY_SECRET =
-  process.env.RAZORPAY_KEY_SECRET ||
-  (process.env.NODE_ENV === 'production' ? '' : 'spotpop_sec_secret_key_2026');
+function getRazorpayCredentials(): { keyId: string; keySecret: string } {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret) {
+    throw new Error('Missing RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET environment variables');
+  }
+  return { keyId, keySecret };
+}
 
 export interface CreateOrderParams {
   productId: ProductTier;
   userId: string;
 }
 
-export function createRazorpayOrder(orderId: string, productId: ProductTier) {
+export async function createRazorpayOrder(orderId: string, productId: ProductTier) {
   const product = PRODUCTS[productId];
   if (!product) {
     throw new Error(`Invalid product ID: ${productId}`);
   }
 
-  // Generate Razorpay order ID representation
-  const rzpOrderId = `order_${Math.random().toString(36).substring(2, 10).toUpperCase()}_${Date.now()}`;
+  const { keyId, keySecret } = getRazorpayCredentials();
+  const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+
+  const response = await fetch('https://api.razorpay.com/v1/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${authHeader}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      amount: product.pricePaise,
+      currency: 'INR',
+      receipt: orderId,
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Razorpay order creation failed (${response.status}): ${errText}`);
+  }
+
+  const data = (await response.json()) as { id?: string };
+  if (!data?.id) {
+    throw new Error('Razorpay order creation response missing order id');
+  }
 
   return {
-    keyId: RAZORPAY_KEY_ID,
-    orderId: orderId,
-    razorpayOrderId: rzpOrderId,
+    keyId,
+    orderId,
+    razorpayOrderId: data.id,
     amountINR: product.priceINR,
     amountPaise: product.pricePaise,
-    currency: 'INR',
+    currency: 'INR' as const,
     name: 'SPOTPOP',
     description: `Claim ${product.name} on SpotPop Canvas`,
   };
@@ -38,32 +64,15 @@ export function verifyPaymentSignature(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
-  allowTestSignatures?: boolean;
 }): boolean {
-  const { razorpayOrderId, razorpayPaymentId, razorpaySignature, allowTestSignatures = true } = params;
+  const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = params;
   if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) return false;
 
-  // Test / simulation signatures strictly gated to non-production + enabled testPaymentMode
-  if (process.env.NODE_ENV !== 'production' && allowTestSignatures) {
-    if (
-      razorpaySignature.startsWith('test_') ||
-      razorpaySignature === 'simulated_test_pass' ||
-      razorpaySignature === 'dev_mock_signature_verified' ||
-      razorpaySignature.startsWith('dev_') ||
-      razorpayPaymentId.startsWith('pay_test_')
-    ) {
-      return true;
-    }
-  }
+  const { keySecret } = getRazorpayCredentials();
 
-  // Real HMAC-SHA256 signature verification (fail closed if secret not configured)
-  if (!RAZORPAY_KEY_SECRET) {
-    console.error('Missing RAZORPAY_KEY_SECRET for payment signature verification');
-    return false;
-  }
   try {
     const generatedSignature = crypto
-      .createHmac('sha256', RAZORPAY_KEY_SECRET)
+      .createHmac('sha256', keySecret)
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest('hex');
 
@@ -77,6 +86,33 @@ export function verifyPaymentSignature(params: {
     return crypto.timingSafeEqual(bufA, bufB);
   } catch (e) {
     console.error('Error verifying Razorpay signature', e);
+    return false;
+  }
+}
+
+export function verifyWebhookSignature(
+  rawBody: string | Buffer,
+  signature: string,
+  webhookSecret: string
+): boolean {
+  if (!rawBody || !signature || !webhookSecret) return false;
+
+  try {
+    const expected = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(rawBody)
+      .digest('hex');
+
+    const bufA = Buffer.from(expected, 'utf8');
+    const bufB = Buffer.from(signature, 'utf8');
+
+    if (bufA.length !== bufB.length) {
+      return false;
+    }
+
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch (e) {
+    console.error('Error verifying Razorpay webhook signature', e);
     return false;
   }
 }

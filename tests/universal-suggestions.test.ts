@@ -141,6 +141,15 @@ describe('Universal Search & Auto-Suggestions Engine (@mentions, #hashtags, loca
   });
 
   it('guarantees empty query returns popular curated trending hashtags and top creators', () => {
+    db.addUser({
+      id: 'usr_trending_1',
+      email: 'trending@test.com',
+      username: 'trending_creator',
+      displayName: 'Trending Creator',
+      role: 'user',
+      createdAt: new Date().toISOString(),
+      ownedSpotIds: ['sp_1'],
+    });
     const res = db.getSuggestions('', 'all', 6);
     assert.ok(res.hashtags.length > 0, 'Must return default trending hashtags');
     assert.ok(res.users.length > 0, 'Must return registered users');

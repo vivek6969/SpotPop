@@ -1,127 +1,174 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert';
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
 
-const BASE_URL = 'http://localhost:3000/api';
+function extractCookieHeader(res: Response): string {
+  const setCookies = typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie()
+    : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie') as string] : []);
+  return setCookies
+    .map(raw => raw.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
 
 describe('User Authentication, Session, Account, Tags, Description, Location & Universal Search Protocol', () => {
-  const checkServer = async () => {
-    const res = await fetch(`${BASE_URL}/spots?limit=1`).catch(() => null);
-    if (!res || !res.ok) {
-      throw new Error('Dev server is not reachable at http://localhost:3000/api');
-    }
-  };
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spotpop-uass-'));
+  const tempDbFile = path.join(tempDir, 'test-uass-db.json');
 
-  it('1. User Login, Session Token & Me Endpoint verification', async () => {
-    await checkServer();
+  let server: http.Server;
+  let baseUrl = '';
+  const prevKeyId = process.env.RAZORPAY_KEY_ID;
+  const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+  const origFetch = globalThis.fetch;
 
-    // 1a. Instant login for user1
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
+  type SessionCtx = { cookie: string; csrfToken: string; user: any };
+  const users: Record<string, SessionCtx> = {};
+
+  async function registerSession(username: string, displayName: string, email: string, password: string): Promise<SessionCtx> {
+    const res = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user1' }),
+      body: JSON.stringify({ username, displayName, email, password }),
     });
-    const loginData = await loginRes.json();
-    assert.strictEqual(loginRes.status, 200, `Instant login must return 200: ${JSON.stringify(loginData)}`);
-    assert.ok(loginData.token, 'Token must be present in login response');
-    assert.strictEqual(loginData.user?.username, 'user1');
-    assert.ok(loginData.user?.id, 'User ID must be present');
+    const data = await res.json();
+    assert.strictEqual(res.status, 200, `Registration for ${username} must succeed: ${JSON.stringify(data)}`);
+    return {
+      cookie: extractCookieHeader(res),
+      csrfToken: data.csrfToken,
+      user: data.user,
+    };
+  }
 
-    // 1b. Validate session with /auth/me using token
-    const meRes = await fetch(`${BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${loginData.token}` },
+  before(async () => {
+    process.env.SPOTPOP_DB_FILE = tempDbFile;
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_uass_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_uass_secret';
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === 'https://api.razorpay.com/v1/orders') {
+        return new Response(
+          JSON.stringify({ id: `order_rzp_uass_${Date.now()}` }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const apiMod = await import('../server/api.ts');
+
+    const app = express();
+    app.use(express.json({ limit: '10mb' }));
+    app.use('/api', apiMod.apiRouter);
+
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const addr = server.address() as any;
+        baseUrl = `http://127.0.0.1:${addr.port}/api`;
+        resolve();
+      });
+    });
+
+    users.user1 = await registerSession('user1', 'User 1', 'user1@example.com', 'UserOneStrong123!');
+    users.user2 = await registerSession('user2', 'User 2', 'user2@example.com', 'UserTwoStrong123!');
+    users.user3 = await registerSession('user3', 'User 3', 'user3@example.com', 'UserThreeStrong123!');
+    users.user4 = await registerSession('user4', 'User 4', 'user4@example.com', 'UserFourStrong123!');
+  });
+
+  after(async () => {
+    globalThis.fetch = origFetch;
+    if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKeyId;
+    if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup errors
+    }
+  });
+
+  it('1. User Login, Session Cookie & Me Endpoint verification', async () => {
+    const meRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Cookie: users.user1.cookie },
     });
     const meData = await meRes.json();
     assert.strictEqual(meRes.status, 200);
-    assert.strictEqual(meData.user?.id, loginData.user.id);
+    assert.strictEqual(meData.user?.id, users.user1.user.id);
     assert.strictEqual(meData.user?.username, 'user1');
 
-    // 1c. Unauthenticated request to /auth/me returns 401
-    const unauthRes = await fetch(`${BASE_URL}/auth/me`);
+    const unauthRes = await fetch(`${baseUrl}/auth/me`);
     assert.strictEqual(unauthRes.status, 401, 'Unauthenticated request must return 401');
 
-    // 1d. Invalid token returns 401
-    const invalidTokenRes = await fetch(`${BASE_URL}/auth/me`, {
-      headers: { Authorization: 'Bearer tok_invalid_token_xyz' },
+    const invalidCookieRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Cookie: 'spotpop_sid=invalid_session_cookie_xyz' },
     });
-    assert.strictEqual(invalidTokenRes.status, 401, 'Invalid token must return 401');
+    assert.strictEqual(invalidCookieRes.status, 401, 'Invalid session cookie must return 401');
   });
 
   it('2. Standard Registration, Login & Logout flow', async () => {
-    await checkServer();
-
     const testRand = Math.random().toString(36).substring(2, 7);
     const regUsername = `tester_${testRand}`;
     const regEmail = `test_${testRand}@example.com`;
     const regPassword = 'SecurePassword123!';
 
-    // Register new user
-    const regRes = await fetch(`${BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: regUsername,
-        displayName: `Tester ${testRand}`,
-        email: regEmail,
-        password: regPassword,
-      }),
-    });
-    const regData = await regRes.json();
-    assert.strictEqual(regRes.status, 200, `Registration should succeed: ${JSON.stringify(regData)}`);
-    assert.ok(regData.token);
-    assert.strictEqual(regData.user.username, regUsername);
+    const reg = await registerSession(regUsername, `Tester ${testRand}`, regEmail, regPassword);
+    assert.strictEqual(reg.user.username, regUsername);
 
-    // Login with registered credentials
-    const loginRes = await fetch(`${BASE_URL}/auth/login`, {
+    const loginRes = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: regEmail,
-        password: regPassword,
-      }),
+      body: JSON.stringify({ email: regEmail, password: regPassword }),
     });
     const loginData = await loginRes.json();
     assert.strictEqual(loginRes.status, 200);
-    assert.ok(loginData.token);
+    const loginCookie = extractCookieHeader(loginRes);
+    assert.ok(loginCookie.includes('spotpop_sid='));
     assert.strictEqual(loginData.user.username, regUsername);
 
-    // Login with wrong password returns 401
-    const badLoginRes = await fetch(`${BASE_URL}/auth/login`, {
+    const badLoginRes = await fetch(`${baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: regEmail,
-        password: 'wrong_password_123',
-      }),
+      body: JSON.stringify({ email: regEmail, password: 'wrong_password_123' }),
     });
     assert.strictEqual(badLoginRes.status, 401, 'Bad password must be rejected with 401');
 
-    // Simulate logout: Client discards token, verifying that session check fails without token
-    const logoutCheckRes = await fetch(`${BASE_URL}/auth/me`);
-    assert.strictEqual(logoutCheckRes.status, 401, 'Logout discards session authorization');
+    const logoutRes = await fetch(`${baseUrl}/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: loginCookie,
+        'X-CSRF-Token': loginData.csrfToken,
+      },
+    });
+    assert.strictEqual(logoutRes.status, 200);
+
+    const logoutCheckRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Cookie: loginCookie },
+    });
+    assert.strictEqual(logoutCheckRes.status, 401, 'Logout revokes session cookie');
   });
 
   it('3. User Account Profile Editing (bio, displayName, category, website, username validation)', async () => {
-    await checkServer();
-
-    // Login user3
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user3' }),
-    });
-    const { token } = await loginRes.json();
-
-    // Update profile fields
     const updatedBio = 'Sonic Architect & Vinyl Collector on SpotPop.';
     const updatedDisplayName = 'User 3 Music';
     const updatedCategory = 'Music Producer';
     const updatedWebsite = 'https://spotpop.in/@user3';
 
-    const updateRes = await fetch(`${BASE_URL}/creators/me`, {
+    const updateRes = await fetch(`${baseUrl}/creators/me`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Cookie: users.user3.cookie,
+        'X-CSRF-Token': users.user3.csrfToken,
       },
       body: JSON.stringify({
         displayName: updatedDisplayName,
@@ -137,49 +184,36 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     assert.strictEqual(updateData.user.category, updatedCategory);
     assert.strictEqual(updateData.user.websiteUrl, updatedWebsite);
 
-    // Instagram username validation: invalid username formats must be rejected
-    const invalidUsernameRes = await fetch(`${BASE_URL}/creators/me`, {
+    const invalidUsernameRes = await fetch(`${baseUrl}/creators/me`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Cookie: users.user3.cookie,
+        'X-CSRF-Token': users.user3.csrfToken,
       },
-      body: JSON.stringify({
-        username: '.invalid_start',
-      }),
+      body: JSON.stringify({ username: '.invalid_start' }),
     });
     assert.strictEqual(invalidUsernameRes.status, 400, 'Period at start of username must return 400');
 
-    // Username already taken check
-    const takenUsernameRes = await fetch(`${BASE_URL}/creators/me`, {
+    const takenUsernameRes = await fetch(`${baseUrl}/creators/me`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Cookie: users.user3.cookie,
+        'X-CSRF-Token': users.user3.csrfToken,
       },
-      body: JSON.stringify({
-        username: 'user1',
-      }),
+      body: JSON.stringify({ username: 'user1' }),
     });
     assert.strictEqual(takenUsernameRes.status, 400, 'Taken username must be rejected with 400');
   });
 
   it('4. Account Privacy, Follow, Follow Requests & Self-Follow Prevention', async () => {
-    await checkServer();
-
-    // Login user4 and make account private
-    const login4Res = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user4' }),
-    });
-    const login4 = await login4Res.json();
-
-    const privacyRes = await fetch(`${BASE_URL}/users/user4/privacy`, {
+    const privacyRes = await fetch(`${baseUrl}/users/user4/privacy`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login4.token}`,
+        Cookie: users.user4.cookie,
+        'X-CSRF-Token': users.user4.csrfToken,
       },
       body: JSON.stringify({ isPrivate: true }),
     });
@@ -187,12 +221,12 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     assert.strictEqual(privacyRes.status, 200);
     assert.strictEqual(privacyData.isPrivate, true);
 
-    // Verify self-follow prevention: user4 attempting to follow user4 returns 400
-    const selfFollowRes = await fetch(`${BASE_URL}/users/user4/follow`, {
+    const selfFollowRes = await fetch(`${baseUrl}/users/user4/follow`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login4.token}`,
+        Cookie: users.user4.cookie,
+        'X-CSRF-Token': users.user4.csrfToken,
       },
       body: JSON.stringify({}),
     });
@@ -200,29 +234,22 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     const selfFollowData = await selfFollowRes.json();
     assert.ok(selfFollowData.error?.includes('yourself'));
 
-    // Login user2 and ensure clean unfollowed state before requesting
-    const login2Res = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user2' }),
-    });
-    const login2 = await login2Res.json();
-
-    // Ensure user2 does not have residual follow relation to user4
-    await fetch(`${BASE_URL}/users/user4/unfollow`, {
+    await fetch(`${baseUrl}/users/user4/unfollow`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login2.token}`,
+        Cookie: users.user2.cookie,
+        'X-CSRF-Token': users.user2.csrfToken,
       },
       body: JSON.stringify({}),
     });
 
-    const followReqRes = await fetch(`${BASE_URL}/users/user4/follow`, {
+    const followReqRes = await fetch(`${baseUrl}/users/user4/follow`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login2.token}`,
+        Cookie: users.user2.cookie,
+        'X-CSRF-Token': users.user2.csrfToken,
       },
       body: JSON.stringify({}),
     });
@@ -231,22 +258,23 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     assert.strictEqual(followReqData.followStatus, 'pending');
     assert.strictEqual(followReqData.isRequested, true);
 
-    // Fetch follow requests as user4 (authenticated)
-    const pendingRes = await fetch(`${BASE_URL}/users/user4/follow-requests`, {
-      headers: { Authorization: `Bearer ${login4.token}` },
+    const pendingRes = await fetch(`${baseUrl}/users/user4/follow-requests`, {
+      headers: { Cookie: users.user4.cookie },
     });
     const pendingData = await pendingRes.json();
     assert.strictEqual(pendingRes.status, 200);
     assert.ok(pendingData.requests && pendingData.requests.length > 0, 'User 4 must see pending request from user 2');
-    const reqItem = pendingData.requests.find((r: any) => r.followerName === 'User 2' || r.followerUsername === 'user2' || r.followerId === login2.user.id);
+    const reqItem = pendingData.requests.find((r: any) =>
+      r.followerName === 'User 2' || r.followerUsername === 'user2' || r.followerId === users.user2.user.id
+    );
     assert.ok(reqItem, 'Follow request from user2 must be found');
 
-    // Accept follow request
-    const acceptRes = await fetch(`${BASE_URL}/users/follow-requests/${reqItem.id}/accept`, {
+    const acceptRes = await fetch(`${baseUrl}/users/follow-requests/${reqItem.id}/accept`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login4.token}`,
+        Cookie: users.user4.cookie,
+        'X-CSRF-Token': users.user4.csrfToken,
       },
       body: JSON.stringify({ targetUsername: 'user4' }),
     });
@@ -254,46 +282,37 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     assert.strictEqual(acceptRes.status, 200);
     assert.strictEqual(acceptData.success, true);
 
-    // Verify creator profile now shows isFollowing: true using verified session token
-    const profRes = await fetch(`${BASE_URL}/creators/user4`, {
-      headers: { Authorization: `Bearer ${login2.token}` },
+    const profRes = await fetch(`${baseUrl}/creators/user4`, {
+      headers: { Cookie: users.user2.cookie },
     });
     const profData = await profRes.json();
     assert.strictEqual(profData.isFollowing, true);
     assert.strictEqual(profData.isLockedAccount, false, 'Account should not be locked once follow request is accepted');
 
-    // Restore user4 to public
-    await fetch(`${BASE_URL}/users/user4/privacy`, {
+    await fetch(`${baseUrl}/users/user4/privacy`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login4.token}`,
+        Cookie: users.user4.cookie,
+        'X-CSRF-Token': users.user4.csrfToken,
       },
       body: JSON.stringify({ isPrivate: false }),
     });
   });
 
   it('5. Pop Creation with Tags, Description, Location, and @Mentions', async () => {
-    await checkServer();
-
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user1' }),
-    });
-    const login = await loginRes.json();
-
     const spotTitle = 'Golden Hour at Marine Drive';
     const spotDescription = 'Witnessing the sunset across the Arabian Sea waves with friends.';
     const spotLocation = 'Mumbai, Marine Drive';
     const spotTags = ['sunset', 'mumbai', 'goldenhour'];
     const spotTaggedUsers = ['user2', 'user3'];
 
-    const orderRes = await fetch(`${BASE_URL}/orders/create`, {
+    const orderRes = await fetch(`${baseUrl}/orders/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login.token}`,
+        Cookie: users.user1.cookie,
+        'X-CSRF-Token': users.user1.csrfToken,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -317,17 +336,24 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     const orderData = await orderRes.json();
     assert.strictEqual(orderRes.status, 200);
 
-    const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
+    const paymentId = `pay_uass_${Date.now()}`;
+    const validSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update(`${orderData.order.razorpayOrderId}|${paymentId}`)
+      .digest('hex');
+
+    const verifyRes = await fetch(`${baseUrl}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${login.token}`,
+        Cookie: users.user1.cookie,
+        'X-CSRF-Token': users.user1.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'simulated_test_pass',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId,
+        razorpaySignature: validSig,
       }),
     });
     const verifyData = await verifyRes.json();
@@ -342,35 +368,28 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
   });
 
   it('6. Universal Search & Filtering (Search by Tag, Description, Location, Creator & User)', async () => {
-    await checkServer();
-
-    // 6a. Search by Tag (#goldenhour or goldenhour)
-    const tagSearchRes = await fetch(`${BASE_URL}/search?q=%23goldenhour`);
+    const tagSearchRes = await fetch(`${baseUrl}/search?q=%23goldenhour`);
     const tagSearchData = await tagSearchRes.json();
     assert.strictEqual(tagSearchRes.status, 200);
     assert.ok(tagSearchData.spots && tagSearchData.spots.length > 0, 'Search by #goldenhour must find the created spot');
     assert.ok(tagSearchData.spots.some((s: any) => s.tags?.includes('goldenhour')));
 
-    // 6b. Search by Description keyword ('Arabian Sea waves')
-    const descSearchRes = await fetch(`${BASE_URL}/search?q=Arabian+Sea+waves`);
+    const descSearchRes = await fetch(`${baseUrl}/search?q=Arabian+Sea+waves`);
     const descSearchData = await descSearchRes.json();
     assert.strictEqual(descSearchRes.status, 200);
     assert.ok(descSearchData.spots && descSearchData.spots.length > 0, 'Search by description text must find matching spot');
 
-    // 6c. Search by Location ('Marine Drive')
-    const locSearchRes = await fetch(`${BASE_URL}/search?q=Marine+Drive`);
+    const locSearchRes = await fetch(`${baseUrl}/search?q=Marine+Drive`);
     const locSearchData = await locSearchRes.json();
     assert.strictEqual(locSearchRes.status, 200);
     assert.ok(locSearchData.spots && locSearchData.spots.length > 0, 'Search by location must find matching spot');
 
-    // 6d. Search by Tagged User (@user2)
-    const userTagSearchRes = await fetch(`${BASE_URL}/search?q=@user2`);
+    const userTagSearchRes = await fetch(`${baseUrl}/search?q=@user2`);
     const userTagSearchData = await userTagSearchRes.json();
     assert.strictEqual(userTagSearchRes.status, 200);
     assert.ok(userTagSearchData.spots && userTagSearchData.spots.length > 0, 'Search by tagged user @user2 must return spot');
 
-    // 6e. Creator / User Search in creators list
-    const creatorSearchRes = await fetch(`${BASE_URL}/search?q=user1`);
+    const creatorSearchRes = await fetch(`${baseUrl}/search?q=user1`);
     const creatorSearchData = await creatorSearchRes.json();
     assert.strictEqual(creatorSearchRes.status, 200);
     assert.ok(creatorSearchData.creators && creatorSearchData.creators.length > 0, 'Search query "user1" must match creator');
@@ -379,32 +398,25 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
   });
 
   it('7. Auto-Suggestions Engine (@mentions, #hashtags, and location queries)', async () => {
-    await checkServer();
-
-    // 7a. @mention auto-suggestions
-    const userSuggRes = await fetch(`${BASE_URL}/suggestions?q=@use`);
+    const userSuggRes = await fetch(`${baseUrl}/suggestions?q=@use`);
     const userSuggData = await userSuggRes.json();
     assert.strictEqual(userSuggRes.status, 200);
     assert.ok(userSuggData.users && userSuggData.users.length > 0, 'Typing @use must suggest user accounts');
     assert.ok(userSuggData.users.some((u: any) => u.username.includes('user')));
 
-    // 7b. #hashtag auto-suggestions
-    const tagSuggRes = await fetch(`${BASE_URL}/suggestions?q=%23gold`);
+    const tagSuggRes = await fetch(`${baseUrl}/suggestions?q=%23gold`);
     const tagSuggData = await tagSuggRes.json();
     assert.strictEqual(tagSuggRes.status, 200);
     assert.ok(tagSuggData.hashtags && tagSuggData.hashtags.length > 0, 'Typing #gold must suggest #goldenhour hashtag');
 
-    // 7c. Location auto-suggestions
-    const locSuggRes = await fetch(`${BASE_URL}/suggestions?q=Marine`);
+    const locSuggRes = await fetch(`${baseUrl}/suggestions?q=Marine`);
     const locSuggData = await locSuggRes.json();
     assert.strictEqual(locSuggRes.status, 200);
     assert.ok(locSuggData.locations && locSuggData.locations.length > 0, 'Typing "Marine" must suggest "Mumbai, Marine Drive"');
   });
 
   it('8. Creator Profile Public Access & Stats endpoint', async () => {
-    await checkServer();
-
-    const profRes = await fetch(`${BASE_URL}/creators/user1`);
+    const profRes = await fetch(`${baseUrl}/creators/user1`);
     const profData = await profRes.json();
     assert.strictEqual(profRes.status, 200);
     assert.ok(profData.user);
@@ -415,32 +427,18 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
   });
 
   it('9. User Self-Account Deletion with complete cascade clean-up', async () => {
-    await checkServer();
-
-    // Register a temporary throwaway user
     const tempRand = Math.random().toString(36).substring(2, 7);
     const tempUsername = `temp_${tempRand}`;
     const tempEmail = `temp_${tempRand}@spotpop.in`;
 
-    const regRes = await fetch(`${BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: tempUsername,
-        displayName: `Temp ${tempRand}`,
-        email: tempEmail,
-        password: 'TempPassword123!',
-      }),
-    });
-    const reg = await regRes.json();
-    assert.ok(reg.token);
+    const reg = await registerSession(tempUsername, `Temp ${tempRand}`, tempEmail, 'TempPassword123!');
 
-    // Create a spot for this temp user
-    const orderRes = await fetch(`${BASE_URL}/orders/create`, {
+    const orderRes = await fetch(`${baseUrl}/orders/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${reg.token}`,
+        Cookie: reg.cookie,
+        'X-CSRF-Token': reg.csrfToken,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -452,42 +450,49 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
       }),
     });
     const orderData = await orderRes.json();
-    const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
+    assert.strictEqual(orderRes.status, 200);
+
+    const paymentId = `pay_del_${Date.now()}`;
+    const validSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update(`${orderData.order.razorpayOrderId}|${paymentId}`)
+      .digest('hex');
+
+    const verifyRes = await fetch(`${baseUrl}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${reg.token}`,
+        Cookie: reg.cookie,
+        'X-CSRF-Token': reg.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'simulated_test_pass',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId,
+        razorpaySignature: validSig,
       }),
     });
     const verifyData = await verifyRes.json();
     const spotId = verifyData.spot?.id;
     assert.ok(spotId);
 
-    // Now delete own account via DELETE /users/me
-    const deleteRes = await fetch(`${BASE_URL}/users/me`, {
+    const deleteRes = await fetch(`${baseUrl}/users/me`, {
       method: 'DELETE',
       headers: {
-        Authorization: `Bearer ${reg.token}`,
+        Cookie: reg.cookie,
+        'X-CSRF-Token': reg.csrfToken,
       },
     });
     const deleteData = await deleteRes.json();
     assert.strictEqual(deleteRes.status, 200, `Delete account must succeed: ${JSON.stringify(deleteData)}`);
     assert.strictEqual(deleteData.success, true);
 
-    // Verify user no longer exists
-    const checkMeRes = await fetch(`${BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${reg.token}` },
+    const checkMeRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { Cookie: reg.cookie },
     });
-    assert.strictEqual(checkMeRes.status, 401, 'Deleted user token must no longer authenticate');
+    assert.strictEqual(checkMeRes.status, 401, 'Deleted user session must no longer authenticate');
 
-    // Verify spot was cascade deleted
-    const checkSpotRes = await fetch(`${BASE_URL}/spots/${spotId}`);
+    const checkSpotRes = await fetch(`${baseUrl}/spots/${spotId}`);
     assert.strictEqual(checkSpotRes.status, 404, 'Deleted user spots must be cascade deleted');
   });
 });

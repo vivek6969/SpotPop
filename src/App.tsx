@@ -151,16 +151,15 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     const initSessionAndCanvas = async () => {
-      const savedToken = localStorage.getItem('spotpop_token') || sessionStorage.getItem('spotpop_token');
-      if (savedToken) {
-        setAuthToken(savedToken);
-        try {
-          const res = await api.getMe(savedToken);
-          if (!cancelled) setCurrentUser(res.user);
-        } catch {
-          localStorage.removeItem('spotpop_token');
-          sessionStorage.removeItem('spotpop_token');
-          if (!cancelled) setAuthToken(null);
+      try {
+        const res = await api.getMe();
+        if (!cancelled && res?.user) {
+          setCurrentUser(res.user);
+        }
+      } catch {
+        if (!cancelled) {
+          setCurrentUser(null);
+          setAuthToken(null);
         }
       }
       if (!cancelled) {
@@ -305,16 +304,9 @@ export function App() {
   }, [loadCanvasData]);
 
   // Auth Callbacks: Fully reactive real-time state synchronization
-  const handleLoginSuccess = async (user: User, token: string, rememberMe: boolean = true) => {
+  const handleLoginSuccess = async (user: User, token?: string, _rememberMe: boolean = true) => {
     setCurrentUser(user);
-    setAuthToken(token);
-    if (rememberMe) {
-      localStorage.setItem('spotpop_token', token);
-      sessionStorage.removeItem('spotpop_token');
-    } else {
-      sessionStorage.setItem('spotpop_token', token);
-      localStorage.removeItem('spotpop_token');
-    }
+    setAuthToken(token || null);
     setIsAccountOpen(false);
     // Reload canvas spots live so private/friends-only spots unlock immediately
     await loadCanvasData();
@@ -328,11 +320,9 @@ export function App() {
   };
 
   const handleLogout = async () => {
-    await api.logout(authToken || undefined);
+    await api.logout();
     setCurrentUser(null);
     setAuthToken(null);
-    localStorage.removeItem('spotpop_token');
-    sessionStorage.removeItem('spotpop_token');
     setIsAccountOpen(false);
     setSelectedCreatorUsername(null);
     setSelectedSpot(null);
@@ -348,8 +338,6 @@ export function App() {
     setSpots(prev => prev.filter(s => !deletedSpotIds.includes(s.id) && s.ownerId !== currentUser?.id));
     setCurrentUser(null);
     setAuthToken(null);
-    localStorage.removeItem('spotpop_token');
-    sessionStorage.removeItem('spotpop_token');
     setIsAccountOpen(false);
     setSelectedCreatorUsername(null);
     setSelectedSpot(null);

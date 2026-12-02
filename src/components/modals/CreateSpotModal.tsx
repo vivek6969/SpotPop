@@ -1341,61 +1341,48 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         token: authToken || undefined,
       });
 
-      const useLiveRazorpay =
+      const hasLiveRazorpay =
         typeof (window as any).Razorpay === 'function' &&
-        orderRes.razorpayConfig?.keyId &&
-        !String(orderRes.razorpayConfig.keyId).includes('SpotPopTest');
+        Boolean(orderRes.razorpayConfig?.keyId);
 
-      let paymentPayload: {
-        orderId: string;
-        razorpayOrderId: string;
-        razorpayPaymentId: string;
-        razorpaySignature: string;
-      };
-
-      if (useLiveRazorpay) {
-        const rzpResp = await new Promise<{
-          razorpay_order_id: string;
-          razorpay_payment_id: string;
-          razorpay_signature: string;
-        }>((resolve, reject) => {
-          const rzp = new (window as any).Razorpay({
-            key: orderRes.razorpayConfig.keyId,
-            amount: orderRes.razorpayConfig.amountPaise,
-            currency: orderRes.razorpayConfig.currency || 'INR',
-            name: orderRes.razorpayConfig.name || 'SPOTPOP',
-            description: orderRes.razorpayConfig.description || 'Claim Spot on SpotPop',
-            order_id: orderRes.razorpayConfig.razorpayOrderId,
-            prefill: {
-              name: currentUser?.displayName || resolvedCreator,
-              email: currentUser?.email || undefined,
-            },
-            theme: { color: '#FF2E93' },
-            handler: (resp: any) => resolve(resp),
-            modal: {
-              ondismiss: () => reject(new Error('Payment checkout was cancelled.')),
-            },
-          });
-          rzp.on('payment.failed', (failResp: any) => {
-            reject(new Error(failResp?.error?.description || 'Payment failed. Please try again.'));
-          });
-          rzp.open();
-        });
-
-        paymentPayload = {
-          orderId: orderRes.order.id,
-          razorpayOrderId: rzpResp.razorpay_order_id,
-          razorpayPaymentId: rzpResp.razorpay_payment_id,
-          razorpaySignature: rzpResp.razorpay_signature,
-        };
-      } else {
-        paymentPayload = {
-          orderId: orderRes.order.id,
-          razorpayOrderId: orderRes.order.razorpayOrderId || `rzp_order_${Date.now()}`,
-          razorpayPaymentId: `pay_${Date.now()}_demo`,
-          razorpaySignature: 'dev_mock_signature_verified',
-        };
+      if (!hasLiveRazorpay) {
+        throw new Error('Payment checkout is unavailable. Razorpay SDK or payment key is missing.');
       }
+
+      const rzpResp = await new Promise<{
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }>((resolve, reject) => {
+        const rzp = new (window as any).Razorpay({
+          key: orderRes.razorpayConfig.keyId,
+          amount: orderRes.razorpayConfig.amountPaise,
+          currency: orderRes.razorpayConfig.currency || 'INR',
+          name: orderRes.razorpayConfig.name || 'SPOTPOP',
+          description: orderRes.razorpayConfig.description || 'Claim Spot on SpotPop',
+          order_id: orderRes.razorpayConfig.razorpayOrderId,
+          prefill: {
+            name: currentUser?.displayName || resolvedCreator,
+            email: currentUser?.email || undefined,
+          },
+          theme: { color: '#FF2E93' },
+          handler: (resp: any) => resolve(resp),
+          modal: {
+            ondismiss: () => reject(new Error('Payment checkout was cancelled.')),
+          },
+        });
+        rzp.on('payment.failed', (failResp: any) => {
+          reject(new Error(failResp?.error?.description || 'Payment failed. Please try again.'));
+        });
+        rzp.open();
+      });
+
+      const paymentPayload = {
+        orderId: orderRes.order.id,
+        razorpayOrderId: rzpResp.razorpay_order_id,
+        razorpayPaymentId: rzpResp.razorpay_payment_id,
+        razorpaySignature: rzpResp.razorpay_signature,
+      };
 
       const verifyRes = await api.verifyPayment(paymentPayload);
 

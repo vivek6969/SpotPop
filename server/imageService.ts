@@ -46,6 +46,8 @@ export interface StorageReport {
 }
 
 const REGISTRY_FILE = path.resolve(process.cwd(), 'uploads', 'image-registry.json');
+const SHARP_PIXEL_LIMIT = 25_000_000;
+const ALLOWED_SHARP_FORMATS = new Set(['jpeg', 'png', 'webp', 'gif', 'heif']);
 
 export class ImageService {
   private registry: Map<string, ImageAssetRecord> = new Map();
@@ -142,9 +144,12 @@ export class ImageService {
     if (this.isGifMagic(buffer)) return buffer;
 
     // Check if buffer is valid for sharp
+    let rejectedFormatError: Error | null = null;
     try {
-      const meta = await sharp(buffer).metadata();
-      if (meta.width && meta.height) {
+      const meta = await sharp(buffer, { limitInputPixels: SHARP_PIXEL_LIMIT }).metadata();
+      if (meta.format === 'svg' || (meta.format && !ALLOWED_SHARP_FORMATS.has(meta.format))) {
+        rejectedFormatError = new Error(`Unsupported or unsafe image format: ${meta.format}`);
+      } else if (meta.width && meta.height) {
         return buffer;
       }
     } catch (sharpErr: any) {
@@ -157,6 +162,7 @@ export class ImageService {
         const { width, height, data } = await decode({ buffer });
         const recovered = await sharp(Buffer.from(data), {
           raw: { width, height, channels: 4 },
+          limitInputPixels: SHARP_PIXEL_LIMIT,
         })
           .jpeg({ quality: 92 })
           .toBuffer();
@@ -170,8 +176,8 @@ export class ImageService {
         if (jpegStart !== -1) {
           try {
             const potentialJpeg = buffer.slice(jpegStart);
-            const testMeta = await sharp(potentialJpeg).metadata();
-            if (testMeta.width && testMeta.height) {
+            const testMeta = await sharp(potentialJpeg, { limitInputPixels: SHARP_PIXEL_LIMIT }).metadata();
+            if (testMeta.width && testMeta.height && testMeta.format && ALLOWED_SHARP_FORMATS.has(testMeta.format)) {
               console.log('[ImageService] Successfully recovered embedded JPEG stream from phone container!');
               return potentialJpeg;
             }
@@ -181,6 +187,10 @@ export class ImageService {
         // If recovery was not possible, throw user-friendly error
         throw new Error('This image format could not be decoded. Please choose another photo or screenshot.');
       }
+    }
+
+    if (rejectedFormatError) {
+      throw rejectedFormatError;
     }
 
     return buffer;
@@ -348,11 +358,11 @@ export class ImageService {
     }
 
     // 3. Validate non-GIF Image via Sharp
-    const image = sharp(buffer);
+    const image = sharp(buffer, { limitInputPixels: SHARP_PIXEL_LIMIT });
     const meta = await image.metadata();
 
-    if (!meta.width || !meta.height) {
-      throw new Error('Invalid image asset format');
+    if (!meta.width || !meta.height || !meta.format || !ALLOWED_SHARP_FORMATS.has(meta.format)) {
+      throw new Error('Invalid or unsupported image asset format');
     }
 
     const originalWidth = meta.width;
@@ -360,14 +370,14 @@ export class ImageService {
 
     // 3. Smart High-Efficiency WebP (Preview & High-Res Master Variants):
     // Standard preview: 1000x1200 WebP at 85% quality for ultra-fast canvas loading
-    const previewBuffer = await sharp(buffer)
+    const previewBuffer = await sharp(buffer, { limitInputPixels: SHARP_PIXEL_LIMIT })
       .rotate()
       .resize(1000, 1200, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 85, effort: 4 })
       .toBuffer();
 
     // High-res variant: up to 2048x2048 at 90% quality for crisp 3.5x camera zoom & Retina displays
-    const highresBuffer = await sharp(buffer)
+    const highresBuffer = await sharp(buffer, { limitInputPixels: SHARP_PIXEL_LIMIT })
       .rotate()
       .resize(2048, 2048, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 90, effort: 4 })

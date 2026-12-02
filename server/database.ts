@@ -2,19 +2,44 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type { Spot, User, Order, ModerationReport, ActivityEvent, CanvasStats, ProductTier, Comment, FollowRelation, FollowStatus } from '../src/types/index.ts';
-
-function hashSeedPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-const DEMO_SEED_HASH = hashSeedPassword('demo123');
-const TEST_SEED_HASH = hashSeedPassword('test123');
 import { PRODUCTS } from '../src/types/index.ts';
 import { SpatialIndex } from './spatialIndex.ts';
 import { imageService } from './imageService.ts';
 import { audioService } from './audioService.ts';
+import { hashPassword, validatePasswordStrength } from './security.ts';
+
+export interface SessionRecord {
+  id: string;
+  tokenHash: string;
+  userId: string;
+  role: 'user' | 'admin';
+  csrfToken: string;
+  ipHash?: string;
+  userAgent?: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+}
+
+export interface LoginAttemptRecord {
+  key: string;
+  failures: number;
+  firstFailureAt: string;
+  lastFailureAt: string;
+  lockedUntil?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorId?: string;
+  actorUsername?: string;
+  action: string;
+  targetType?: string;
+  targetId?: string;
+  ipHash?: string;
+  details?: Record<string, unknown>;
+  createdAt: string;
+}
 
 interface DatabaseSchema {
   users: User[];
@@ -24,6 +49,9 @@ interface DatabaseSchema {
   activity: ActivityEvent[];
   comments?: Comment[];
   follows?: FollowRelation[];
+  sessions?: SessionRecord[];
+  loginAttempts?: LoginAttemptRecord[];
+  auditLogs?: AuditLogEntry[];
   systemSettings: {
     maintenanceMode: boolean;
     allowNewClaims: boolean;
@@ -74,705 +102,9 @@ const INITIAL_SPOTS: Spot[] = [
     viewsCount: 14209,
     sharesCount: 3840,
   },
-  {
-    id: 'sp_riya_kabir',
-    ownerId: 'usr_riya',
-    creatorName: 'Riya & Kabir',
-    slug: 'riya-kabir-2024',
-    tier: 'mini_pop',
-    x: -30,
-    y: -377,
-    width: 175,
-    height: 175,
-    rotation: 2.5,
-    shape: 'sticky',
-    background: '#FF80BF',
-    content: {
-      headline: 'Riya ♡ Kabir',
-      text: 'Since 2024 ♡',
-      author: 'Riya & Kabir',
-      textColor: '#2E0854',
-      fontFamily: 'Caveat',
-      fontSize: 28,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_heart', emojiOrIcon: '💖', x: 135, y: 20, size: 22, rotation: 10 },
-      ],
-      frameStyle: 'pin',
-    },
-    createdAt: '2026-11-02T14:22:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 3820,
-    sharesCount: 910,
-  },
-  {
-    id: 'sp_vivek_polaroid',
-    ownerId: 'usr_vivek',
-    creatorName: 'Vivek',
-    slug: 'vivek-vibes',
-    tier: 'big_pop',
-    x: -233,
-    y: -161,
-    width: 170,
-    height: 210,
-    rotation: -4,
-    shape: 'polaroid',
-    background: '#FFFFFF',
-    content: {
-      headline: 'Vivek ♡',
-      text: 'Living on the edge of the internet.',
-      author: 'Vivek',
-      textColor: '#1A1A1A',
-      fontFamily: 'Caveat',
-      fontSize: 24,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
-      imageFit: 'cover',
-      stickers: [
-        { id: 'stk_crown', emojiOrIcon: '👑', x: 18, y: 15, size: 30, rotation: -18 },
-      ],
-      frameStyle: 'tape',
-      badge: 'FEATURED',
-    },
-    createdAt: '2026-11-03T09:15:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 8490,
-    sharesCount: 2150,
-  },
-  {
-    id: 'sp_david_bubblegum',
-    ownerId: 'usr_artlover',
-    creatorName: 'Renaissance Pop',
-    slug: 'david-shades-bubblegum',
-    tier: 'big_pop',
-    x: 169,
-    y: -180,
-    width: 170,
-    height: 210,
-    rotation: 3,
-    shape: 'classic',
-    background: '#1F2438',
-    borderColor: '#FF2E93',
-    content: {
-      headline: 'Classics Never Die',
-      text: 'Chew bubblegum & conquer world.',
-      author: 'Florence Studio',
-      textColor: '#FFFFFF',
-      fontFamily: 'Outfit',
-      fontSize: 16,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=600&q=80',
-      stickers: [
-        { id: 'stk_glasses', emojiOrIcon: '🕶️', x: 80, y: 70, size: 38, rotation: 0 },
-        { id: 'stk_bubble', emojiOrIcon: '🫧', x: 105, y: 95, size: 30, rotation: 0 },
-        { id: 'stk_heart_8bit', emojiOrIcon: '❤️‍🔥', x: 130, y: 22, size: 26, rotation: 12 },
-      ],
-      frameStyle: 'washi',
-    },
-    createdAt: '2026-11-02T19:40:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 9410,
-    sharesCount: 3120,
-  },
-  {
-    id: 'sp_just_a_cat',
-    ownerId: 'usr_cat',
-    creatorName: 'Just a Cat',
-    slug: 'just-a-cat-glasses',
-    tier: 'big_pop',
-    x: 244,
-    y: 135,
-    width: 170,
-    height: 210,
-    rotation: -3,
-    shape: 'polaroid',
-    background: '#FFFFFF',
-    content: {
-      headline: 'Just a Cat 😎',
-      text: 'Meow meow, no thoughts just treats.',
-      author: 'Captain Whiskers',
-      textColor: '#1E293B',
-      fontFamily: 'Outfit',
-      fontSize: 18,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80',
-      stickers: [
-        { id: 'stk_glasses_cat', emojiOrIcon: '🕶️', x: 60, y: 55, size: 36, rotation: 0 },
-      ],
-      frameStyle: 'tape',
-    },
-    createdAt: '2026-11-03T16:10:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 7120,
-    sharesCount: 1980,
-  },
-  {
-    id: 'sp_naruto_forever',
-    ownerId: 'usr_aryan',
-    creatorName: 'Aryan',
-    slug: 'naruto-forever',
-    tier: 'mini_pop',
-    x: -226,
-    y: 151,
-    width: 170,
-    height: 160,
-    rotation: -5,
-    shape: 'sticky',
-    background: '#FFD700',
-    content: {
-      headline: 'Naruto Forever! ♡',
-      text: 'Believe it! 🍥 Dattebayo!',
-      author: 'Aryan',
-      textColor: '#5B2C00',
-      fontFamily: 'Caveat',
-      fontSize: 26,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_ramen', emojiOrIcon: '🍥', x: 125, y: 18, size: 24, rotation: 0 },
-      ],
-      frameStyle: 'pin',
-    },
-    createdAt: '2026-11-03T11:04:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 4500,
-    sharesCount: 1230,
-  },
-  {
-    id: 'sp_ahmedabad',
-    ownerId: 'usr_pooja',
-    creatorName: 'Pooja',
-    slug: 'from-ahmedabad',
-    tier: 'mini_pop',
-    x: 94,
-    y: 11,
-    width: 165,
-    height: 165,
-    rotation: 1,
-    shape: 'sticky',
-    background: '#FFF8E7',
-    content: {
-      headline: 'From Ahmedabad ♡',
-      text: 'Sabarmati sunset & chai vibes ☕',
-      author: 'Pooja',
-      textColor: '#3A2E2B',
-      fontFamily: 'Caveat',
-      fontSize: 24,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_chai', emojiOrIcon: '☕', x: 120, y: 110, size: 24, rotation: 8 },
-      ],
-      frameStyle: 'tape',
-    },
-    createdAt: '2026-11-03T13:45:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 3100,
-    sharesCount: 840,
-  },
-  {
-    id: 'sp_good_vibes',
-    ownerId: 'usr_dev',
-    creatorName: 'Dev',
-    slug: 'good-vibes-only',
-    tier: 'mini_pop',
-    x: 316,
-    y: -31,
-    width: 155,
-    height: 155,
-    rotation: 4,
-    shape: 'sticky',
-    background: '#FFE066',
-    content: {
-      headline: 'Good Vibes Only ✌️',
-      text: 'Stay hydrated & dream big!',
-      author: 'Dev',
-      textColor: '#332700',
-      fontFamily: 'Caveat',
-      fontSize: 25,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_peace', emojiOrIcon: '✌️', x: 115, y: 20, size: 22, rotation: 12 },
-        { id: 'stk_sun', emojiOrIcon: '✨', x: 20, y: 110, size: 20, rotation: 0 },
-      ],
-      frameStyle: 'pin',
-    },
-    createdAt: '2026-11-03T18:00:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 2900,
-    sharesCount: 670,
-  },
-  {
-    id: 'sp_chasing_dreams',
-    ownerId: 'usr_sid',
-    creatorName: 'Siddharth',
-    slug: 'chasing-dreams',
-    tier: 'mini_pop',
-    x: 410,
-    y: -167,
-    width: 170,
-    height: 150,
-    rotation: -2,
-    shape: 'sticky',
-    background: '#FFB3BA',
-    content: {
-      headline: 'Chasing Dreams... ♡',
-      text: 'Never let anyone dull your shine ✨',
-      author: 'Siddharth',
-      textColor: '#4A1521',
-      fontFamily: 'Caveat',
-      fontSize: 24,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_star', emojiOrIcon: '⭐', x: 130, y: 15, size: 22, rotation: 15 },
-      ],
-      frameStyle: 'tape',
-    },
-    createdAt: '2026-11-02T11:20:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 3450,
-    sharesCount: 880,
-  },
-  {
-    id: 'sp_anime_art',
-    ownerId: 'usr_akira',
-    creatorName: 'Akira',
-    slug: 'anime-art-girl',
-    tier: 'big_pop',
-    x: 412,
-    y: 134,
-    width: 170,
-    height: 210,
-    rotation: 2,
-    shape: 'classic',
-    background: '#181424',
-    content: {
-      headline: 'ART ♡',
-      text: 'Lo-fi beats to code and chill.',
-      author: 'Akira',
-      textColor: '#FF7AC6',
-      fontFamily: 'Outfit',
-      fontSize: 20,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=600&q=80',
-      stickers: [
-        { id: 'stk_hp', emojiOrIcon: '🎧', x: 20, y: 20, size: 28, rotation: -10 },
-        { id: 'stk_game', emojiOrIcon: '🎮', x: 130, y: 165, size: 26, rotation: 10 },
-      ],
-      frameStyle: 'neon',
-    },
-    createdAt: '2026-11-01T21:00:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 8200,
-    sharesCount: 2400,
-  },
-  {
-    id: 'sp_doge_space',
-    ownerId: 'usr_crypto',
-    creatorName: 'Doge Cadet',
-    slug: 'doge-in-space',
-    tier: 'big_pop',
-    x: -58,
-    y: -10,
-    width: 170,
-    height: 210,
-    rotation: -1,
-    shape: 'cutout',
-    background: '#FFFAED',
-    content: {
-      headline: 'Much Wow 🚀',
-      text: 'Such space, very internet.',
-      author: 'Doge Cadet',
-      textColor: '#854D0E',
-      fontFamily: 'Outfit',
-      fontSize: 16,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=600&q=80',
-      stickers: [
-        { id: 'stk_rocket', emojiOrIcon: '🚀', x: 130, y: 15, size: 26, rotation: 25 },
-        { id: 'stk_planet', emojiOrIcon: '🪐', x: 15, y: 140, size: 24, rotation: -10 },
-      ],
-      frameStyle: 'washi',
-    },
-    createdAt: '2026-11-02T08:30:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 6400,
-    sharesCount: 1890,
-  },
-  {
-    id: 'sp_sunset_polaroid',
-    ownerId: 'usr_tanvi',
-    creatorName: 'Tanvi',
-    slug: 'golden-sunset-couple',
-    tier: 'big_pop',
-    x: -80,
-    y: -204,
-    width: 170,
-    height: 210,
-    rotation: 3,
-    shape: 'polaroid',
-    background: '#FFFFFF',
-    content: {
-      headline: 'Forever Dusk ♡',
-      text: 'Chasing horizons together.',
-      author: 'Tanvi',
-      textColor: '#334155',
-      fontFamily: 'Caveat',
-      fontSize: 20,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
-      stickers: [
-        { id: 'stk_sun_emoji', emojiOrIcon: '🌅', x: 125, y: 10, size: 20, rotation: 0 },
-      ],
-      frameStyle: 'pin',
-    },
-    createdAt: '2026-11-03T17:15:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 5200,
-    sharesCount: 1400,
-  },
-  {
-    id: 'sp_pepe_chill',
-    ownerId: 'usr_frog',
-    creatorName: 'Pepe',
-    slug: 'pepe-cool-chill',
-    tier: 'mini_pop',
-    x: -375,
-    y: 140,
-    width: 160,
-    height: 160,
-    rotation: 4,
-    shape: 'sticky',
-    background: '#9AE6B4',
-    content: {
-      headline: 'Comfy Zone 🐸',
-      text: 'Feels good man.',
-      author: 'Pepe',
-      textColor: '#1A4731',
-      fontFamily: 'Outfit',
-      fontSize: 20,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_frog_glasses', emojiOrIcon: '🕶️', x: 55, y: 50, size: 34, rotation: 0 },
-        { id: 'stk_leaf', emojiOrIcon: '🍃', x: 120, y: 120, size: 20, rotation: 10 },
-      ],
-      frameStyle: 'tape',
-    },
-    createdAt: '2026-11-02T22:00:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 4900,
-    sharesCount: 1150,
-  },
-  {
-    id: 'sp_great_wave',
-    ownerId: 'usr_hokusai',
-    creatorName: 'Kanagawa Wave',
-    slug: 'the-great-wave',
-    tier: 'big_pop',
-    x: -396,
-    y: -80,
-    width: 170,
-    height: 210,
-    rotation: -3,
-    shape: 'classic',
-    background: '#0F172A',
-    borderColor: '#38BDF8',
-    content: {
-      headline: 'Ocean Power',
-      text: 'Riding every wave that comes.',
-      author: 'Hokusai Fan',
-      textColor: '#BAE6FD',
-      fontFamily: 'Outfit',
-      fontSize: 16,
-      alignment: 'center',
-      imageUrl: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=600&q=80',
-      stickers: [
-        { id: 'stk_wave_crown', emojiOrIcon: '👑', x: 15, y: 15, size: 24, rotation: -15 },
-        { id: 'stk_water', emojiOrIcon: '🌊', x: 150, y: 145, size: 22, rotation: 0 },
-      ],
-      frameStyle: 'washi',
-    },
-    createdAt: '2026-11-01T15:20:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 6700,
-    sharesCount: 1720,
-  },
-  {
-    id: 'sp_retro_gamepad',
-    ownerId: 'usr_gamer',
-    creatorName: 'Rohan',
-    slug: 'retro-game-pad',
-    tier: 'mini_pop',
-    x: -80,
-    y: 287,
-    width: 170,
-    height: 120,
-    rotation: 5,
-    shape: 'sticky',
-    background: '#E2E8F0',
-    content: {
-      headline: 'Player 1 🎮',
-      text: 'Insert coin to play!',
-      author: 'Rohan',
-      textColor: '#334155',
-      fontFamily: 'Outfit',
-      fontSize: 18,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_controller', emojiOrIcon: '🕹️', x: 120, y: 35, size: 26, rotation: 10 },
-      ],
-      frameStyle: 'pin',
-    },
-    createdAt: '2026-11-03T19:30:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 3800,
-    sharesCount: 940,
-  },
-  {
-    id: 'sp_gengar_ghost',
-    ownerId: 'usr_ghost',
-    creatorName: 'Shadow',
-    slug: 'gengar-grin',
-    tier: 'mini_pop',
-    x: -249,
-    y: 1,
-    width: 160,
-    height: 150,
-    rotation: -4,
-    shape: 'sticky',
-    background: '#D6BCFA',
-    content: {
-      headline: 'Spooky Good 👻',
-      text: 'Midnight mischief guaranteed.',
-      author: 'Shadow',
-      textColor: '#44337A',
-      fontFamily: 'Caveat',
-      fontSize: 24,
-      alignment: 'center',
-      stickers: [
-        { id: 'stk_ghost_emoji', emojiOrIcon: '😈', x: 115, y: 15, size: 24, rotation: 12 },
-      ],
-      frameStyle: 'pin',
-    },
-    createdAt: '2026-11-02T23:15:00.000Z',
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 4100,
-    sharesCount: 1020,
-  },
 ];
 
-// Generate additional background mini stickies to form dense vibrant collage
-const COLORS = [
-  '#FEF08A', '#FDE047', '#FECDD3', '#FBCFE8', '#F5D0FE',
-  '#E9D5FF', '#DDD6FE', '#C7D2FE', '#BFDBFE', '#BAE6FD',
-  '#A7F3D0', '#BBF7D0', '#FED7AA', '#FFEDD5', '#FFFFFF'
-];
-const QUOTES = [
-  'Dream big ♡', 'Code all night', 'Be kind always', 'Mumbai to Delhi 🚂',
-  'Coffee > Sleep ☕', 'Just keep swimming', 'Stay curious ✨', 'Music is life 🎵',
-  'Never give up!', 'Sunny days ☀️', 'Love you 3000', 'Blink and you miss',
-  'Peace & calm 🌿', 'Future is bright', 'Keep smiling :)', 'Wild & free',
-  'Pizza lover 🍕', 'Art is rebellion', 'Gotta catch em all', 'Travel more ✈️',
-  'Breathe in, breathe out', 'Good morning world!', 'Hello SpotPop!', 'Happy thoughts only'
-];
-
-for (let i = 0; i < 45; i++) {
-  const angle = (i / 45) * Math.PI * 2 + (i % 3) * 0.2;
-  const radius = 450 + (i % 5) * 80 + Math.random() * 60;
-  const x = Math.round(Math.cos(angle) * radius);
-  const y = Math.round(Math.sin(angle) * radius);
-  const color = COLORS[i % COLORS.length];
-  const quote = QUOTES[i % QUOTES.length];
-
-  INITIAL_SPOTS.push({
-    id: `sp_bg_${i + 1}`,
-    ownerId: `usr_demo_${i % 10}`,
-    creatorName: `Pop_${i + 101}`,
-    slug: `spot-${i + 101}`,
-    tier: 'mini_pop',
-    x,
-    y,
-    width: 130 + (i % 3) * 10,
-    height: 130 + (i % 2) * 10,
-    rotation: Math.round((Math.random() * 8 - 4) * 10) / 10,
-    shape: 'sticky',
-    background: color,
-    content: {
-      headline: quote,
-      text: `Spot #${i + 200}`,
-      author: `Pop_${i + 101}`,
-      textColor: '#1E293B',
-      fontFamily: i % 2 === 0 ? 'Caveat' : 'Outfit',
-      fontSize: 20,
-      alignment: 'center',
-      stickers: [
-        { id: `s_${i}`, emojiOrIcon: i % 3 === 0 ? '♡' : i % 3 === 1 ? '✨' : '✌️', x: 100, y: 15, size: 18, rotation: 0 }
-      ],
-      frameStyle: i % 2 === 0 ? 'tape' : 'pin',
-    },
-    createdAt: new Date(Date.now() - (i + 1) * 3600000 * 4).toISOString(),
-    status: 'published',
-    moderationStatus: 'approved',
-    viewsCount: 100 + i * 15,
-    sharesCount: 10 + i * 2,
-  });
-}
-
-export const TEST_USERS: User[] = [
-  {
-    id: 'usr_user1',
-    email: 'user1@spotpop.in',
-    username: 'user1',
-    displayName: 'User 1',
-    avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
-    role: 'user',
-    bio: 'Test Account 1 • SpotPop Beta Explorer',
-    createdAt: '2026-11-30T10:00:00.000Z',
-    ownedSpotIds: [],
-    followersCount: 0,
-    followingCount: 0,
-  },
-  {
-    id: 'usr_user2',
-    email: 'user2@spotpop.in',
-    username: 'user2',
-    displayName: 'User 2',
-    avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-    role: 'user',
-    bio: 'Test Account 2 • Digital Art & Vibes',
-    createdAt: '2026-11-30T10:00:00.000Z',
-    ownedSpotIds: [],
-    followersCount: 0,
-    followingCount: 0,
-  },
-  {
-    id: 'usr_user3',
-    email: 'user3@spotpop.in',
-    username: 'user3',
-    displayName: 'User 3',
-    avatarUrl: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80',
-    role: 'user',
-    bio: 'Test Account 3 • Music & Beats Curator',
-    createdAt: '2026-11-30T10:00:00.000Z',
-    ownedSpotIds: [],
-    followersCount: 0,
-    followingCount: 0,
-  },
-  {
-    id: 'usr_user4',
-    email: 'user4@spotpop.in',
-    username: 'user4',
-    displayName: 'User 4',
-    avatarUrl: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80',
-    role: 'user',
-    bio: 'Test Account 4 • Polaroid Collector',
-    createdAt: '2026-11-30T10:00:00.000Z',
-    ownedSpotIds: [],
-    followersCount: 0,
-    followingCount: 0,
-  },
-  {
-    id: 'usr_user5',
-    email: 'user5@spotpop.in',
-    username: 'user5',
-    displayName: 'User 5',
-    avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-    role: 'user',
-    bio: 'Test Account 5 • Neon Canvas Specialist',
-    createdAt: '2026-11-30T10:00:00.000Z',
-    ownedSpotIds: [],
-    followersCount: 0,
-    followingCount: 0,
-  },
-];
-
-const INITIAL_USERS: User[] = [
-  {
-    id: 'usr_admin',
-    email: 'admin@spotpop.in',
-    username: 'admin',
-    displayName: 'SpotPop Admin',
-    avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
-    role: 'admin',
-    createdAt: '2026-11-01T00:00:00.000Z',
-    ownedSpotIds: ['sp_spotpop_hero'],
-    passwordHash: DEMO_SEED_HASH,
-  },
-  {
-    id: 'usr_vivek',
-    email: 'vivek@spotpop.in',
-    username: 'vivek',
-    displayName: 'Vivek',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-    role: 'user',
-    createdAt: '2026-11-03T09:00:00.000Z',
-    ownedSpotIds: ['sp_vivek_polaroid'],
-    passwordHash: DEMO_SEED_HASH,
-  },
-  {
-    id: 'usr_riya',
-    email: 'riya@spotpop.in',
-    username: 'riya',
-    displayName: 'Riya',
-    role: 'user',
-    createdAt: '2026-11-02T14:00:00.000Z',
-    ownedSpotIds: ['sp_riya_kabir'],
-    passwordHash: DEMO_SEED_HASH,
-  },
-  ...TEST_USERS.map(u => ({ ...u, passwordHash: TEST_SEED_HASH })),
-];
-
-const INITIAL_ACTIVITY: ActivityEvent[] = [
-  {
-    id: 'act_1',
-    type: 'claimed',
-    spotId: 'sp_vivek_polaroid',
-    creatorName: 'Vivek',
-    tier: 'big_pop',
-    message: 'Vivek claimed a Big Pop Polaroid on the canvas!',
-    timestamp: new Date(Date.now() - 5 * 60000).toISOString(),
-  },
-  {
-    id: 'act_2',
-    type: 'claimed',
-    spotId: 'sp_riya_kabir',
-    creatorName: 'Riya & Kabir',
-    tier: 'mini_pop',
-    message: 'Riya & Kabir pinned their love note on the canvas.',
-    timestamp: new Date(Date.now() - 15 * 60000).toISOString(),
-  },
-  {
-    id: 'act_3',
-    type: 'shared',
-    spotId: 'sp_david_bubblegum',
-    creatorName: 'Renaissance Pop',
-    tier: 'big_pop',
-    message: 'Someone shared David Bubblegum to Instagram Story!',
-    timestamp: new Date(Date.now() - 28 * 60000).toISOString(),
-  },
-  {
-    id: 'act_4',
-    type: 'claimed',
-    spotId: 'sp_just_a_cat',
-    creatorName: 'Captain Whiskers',
-    tier: 'big_pop',
-    message: 'Just a Cat 😎 joined the SpotPop wall.',
-    timestamp: new Date(Date.now() - 42 * 60000).toISOString(),
-  },
-];
+const INITIAL_ACTIVITY: ActivityEvent[] = [];
 
 class Database {
   private data: DatabaseSchema;
@@ -793,97 +125,107 @@ class Database {
     this.spatialIndex.bulkInsert(this.data.spots);
   }
 
+  private bootstrapAdminFromEnv(data: DatabaseSchema): boolean {
+    const hasAdmin = data.users.some(u => u.role === 'admin');
+    if (hasAdmin) return false;
+
+    const username = process.env.SPOTPOP_ADMIN_USERNAME?.trim();
+    const email = process.env.SPOTPOP_ADMIN_EMAIL?.trim();
+    const password = process.env.SPOTPOP_ADMIN_PASSWORD;
+    const passwordHashEnv = process.env.SPOTPOP_ADMIN_PASSWORD_HASH?.trim();
+    const totpSecret = process.env.SPOTPOP_ADMIN_TOTP_SECRET?.trim() || undefined;
+
+    if (!username || !email || (!password && !passwordHashEnv)) {
+      const msg =
+        '[Security] No admin user exists in database and SPOTPOP_ADMIN_USERNAME / SPOTPOP_ADMIN_EMAIL / SPOTPOP_ADMIN_PASSWORD(_HASH) are not configured. No default admin was created.';
+      if (process.env.NODE_ENV === 'production') {
+        console.error(msg);
+      } else {
+        console.warn(msg);
+      }
+      return false;
+    }
+
+    let finalHash = passwordHashEnv;
+    if (!finalHash && password) {
+      const strength = validatePasswordStrength(password, true);
+      if (!strength.valid) {
+        console.error(`[Security] SPOTPOP_ADMIN_PASSWORD failed strength check: ${strength.error}`);
+        return false;
+      }
+      finalHash = hashPassword(password);
+    }
+
+    if (!finalHash) return false;
+
+    const adminUser: User = {
+      id: 'usr_admin',
+      email: email.toLowerCase(),
+      username,
+      displayName: 'SpotPop Admin',
+      role: 'admin',
+      passwordHash: finalHash,
+      ...(totpSecret ? { totpSecret } : {}),
+      createdAt: new Date().toISOString(),
+      ownedSpotIds: ['sp_spotpop_hero'],
+    };
+
+    data.users.push(adminUser);
+    console.log(`[Security] Bootstrapped admin account "${username}" from environment.`);
+    return true;
+  }
+
   private load(): DatabaseSchema {
     if (!this.isPersistent) {
-      return {
-        users: JSON.parse(JSON.stringify(INITIAL_USERS)),
+      const memData: DatabaseSchema = {
+        users: [],
         spots: JSON.parse(JSON.stringify(INITIAL_SPOTS)),
         orders: [],
         reports: [],
         activity: JSON.parse(JSON.stringify(INITIAL_ACTIVITY)),
         comments: [],
         follows: [],
+        sessions: [],
+        loginAttempts: [],
+        auditLogs: [],
         systemSettings: {
           maintenanceMode: false,
           allowNewClaims: true,
-          testPaymentMode: true,
+          testPaymentMode: false,
           maxCanvasSize: 10000,
-          initialOffsetClaims: 234700,
+          initialOffsetClaims: 0,
         },
       };
+      this.bootstrapAdminFromEnv(memData);
+      return memData;
     }
     try {
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, 'utf-8');
         const parsed = JSON.parse(raw);
+        parsed.users = parsed.users || [];
+        parsed.orders = parsed.orders || [];
+        parsed.reports = parsed.reports || [];
+        parsed.activity = parsed.activity || [];
         parsed.comments = parsed.comments || [];
         parsed.follows = parsed.follows || [];
+        parsed.sessions = parsed.sessions || [];
+        parsed.loginAttempts = parsed.loginAttempts || [];
+        parsed.auditLogs = parsed.auditLogs || [];
 
-        // Ensure seed creators with private/friends_only spots are registered with Instagram private account settings
-        const privateUserSeeds = [
-          { id: 'usr_mira_c', username: 'Mira_C', displayName: 'Mira_C', isPrivate: true, bio: 'Visual artist & pop creator 🌸 Friends-only pops. Follow to unlock!' },
-          { id: 'usr_neotokio', username: 'NeoTokio', displayName: 'NeoTokio', isPrivate: true, bio: 'Cyberpunk beats & midnight aesthetics 🌃' },
-          { id: 'usr_simran_b', username: 'Simran_B', displayName: 'Simran_B', isPrivate: true, bio: 'Design & coffee notes ☕ Follow to unlock!' },
-        ];
-        parsed.users = parsed.users || [];
-        for (const seed of privateUserSeeds) {
-          const existing = parsed.users.find((u: any) => u.id?.toLowerCase() === seed.id.toLowerCase() || u.username?.toLowerCase() === seed.username.toLowerCase());
-          if (existing) {
-            if (existing.isPrivate === undefined) existing.isPrivate = true;
-          } else {
-            parsed.users.push({
-              ...seed,
-              role: 'user',
-              createdAt: new Date().toISOString(),
-              ownedSpotIds: [],
-              followersCount: 0,
-              followingCount: 0,
-            });
-          }
+        parsed.systemSettings = {
+          maintenanceMode: false,
+          allowNewClaims: true,
+          testPaymentMode: false,
+          maxCanvasSize: 10000,
+          initialOffsetClaims: 0,
+          ...(parsed.systemSettings || {}),
+        };
+        if (process.env.NODE_ENV === 'production') {
+          parsed.systemSettings.testPaymentMode = false;
         }
 
-        // Ensure seeded demo/admin accounts & test users exist and have salted password hashes in non-production
-        let didSeedUsers = false;
-        if (process.env.NODE_ENV !== 'production') {
-          const coreDemoSeeds = INITIAL_USERS.filter(u => ['usr_admin', 'usr_vivek', 'usr_riya'].includes(u.id));
-          for (const seedUser of coreDemoSeeds) {
-            const existing = parsed.users.find((u: any) =>
-              u.id?.toLowerCase() === seedUser.id.toLowerCase() ||
-              u.username?.toLowerCase() === seedUser.username.toLowerCase() ||
-              u.email?.toLowerCase() === seedUser.email.toLowerCase()
-            );
-            if (!existing) {
-              parsed.users.push({ ...seedUser });
-              didSeedUsers = true;
-            } else if (!existing.passwordHash) {
-              existing.passwordHash = seedUser.passwordHash;
-              didSeedUsers = true;
-            }
-          }
-        }
-
-        // Ensure 5 instant test login users (user1 .. user5) exist in database
-        for (const testUser of TEST_USERS) {
-          const existing = parsed.users.find((u: any) =>
-            u.id?.toLowerCase() === testUser.id.toLowerCase() ||
-            u.username?.toLowerCase() === testUser.username.toLowerCase() ||
-            u.email?.toLowerCase() === testUser.email.toLowerCase()
-          );
-          if (!existing) {
-            parsed.users.push({
-              ...testUser,
-              passwordHash: TEST_SEED_HASH,
-            });
-            didSeedUsers = true;
-          } else if (process.env.NODE_ENV !== 'production' && !existing.passwordHash) {
-            existing.passwordHash = TEST_SEED_HASH;
-            didSeedUsers = true;
-          }
-        }
-
-        if (didSeedUsers) {
-          this.save(parsed);
-        }
+        const didBootstrapAdmin = this.bootstrapAdminFromEnv(parsed);
 
         // Ensure permanent centerpiece sp_spotpop_hero is synced with official sticky-note artwork at (0, 0)
         parsed.spots = parsed.spots || [];
@@ -904,27 +246,35 @@ class Database {
           parsed.spots.unshift(JSON.parse(JSON.stringify(heroSeed)));
         }
 
+        if (didBootstrapAdmin) {
+          this.save(parsed);
+        }
+
         return parsed;
       }
     } catch (e) {
       console.warn('Error reading db file, using fresh seeds', e);
     }
     const fresh: DatabaseSchema = {
-      users: INITIAL_USERS,
-      spots: INITIAL_SPOTS,
+      users: [],
+      spots: JSON.parse(JSON.stringify(INITIAL_SPOTS)),
       orders: [],
       reports: [],
-      activity: INITIAL_ACTIVITY,
+      activity: JSON.parse(JSON.stringify(INITIAL_ACTIVITY)),
       comments: [],
       follows: [],
+      sessions: [],
+      loginAttempts: [],
+      auditLogs: [],
       systemSettings: {
         maintenanceMode: false,
         allowNewClaims: true,
-        testPaymentMode: true,
+        testPaymentMode: false,
         maxCanvasSize: 10000,
-        initialOffsetClaims: 234700, // Sync with visual counter in screenshot: ~2,34,721
+        initialOffsetClaims: 0,
       },
     };
+    this.bootstrapAdminFromEnv(fresh);
     this.save(fresh);
     return fresh;
   }
@@ -1039,13 +389,35 @@ class Database {
       const backupDir = path.resolve(process.cwd(), 'backups');
       const safeFilename = path.basename(filename);
       const targetPath = path.join(backupDir, safeFilename);
-      if (!fs.existsSync(targetPath)) return false;
+      if (!targetPath.startsWith(backupDir) || !fs.existsSync(targetPath)) return false;
       const raw = fs.readFileSync(targetPath, 'utf8');
       const parsed = JSON.parse(raw);
-      if (!parsed || !Array.isArray(parsed.spots)) {
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        !Array.isArray(parsed.users) ||
+        !Array.isArray(parsed.spots) ||
+        !Array.isArray(parsed.orders) ||
+        !Array.isArray(parsed.reports) ||
+        !parsed.systemSettings ||
+        typeof parsed.systemSettings !== 'object'
+      ) {
         return false;
       }
+
+      parsed.activity = Array.isArray(parsed.activity) ? parsed.activity : [];
+      parsed.comments = Array.isArray(parsed.comments) ? parsed.comments : [];
+      parsed.follows = Array.isArray(parsed.follows) ? parsed.follows : [];
+      parsed.sessions = Array.isArray(parsed.sessions) ? parsed.sessions : [];
+      parsed.loginAttempts = Array.isArray(parsed.loginAttempts) ? parsed.loginAttempts : [];
+      parsed.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
+
+      if (process.env.NODE_ENV === 'production') {
+        parsed.systemSettings.testPaymentMode = false;
+      }
+
       this.data = parsed;
+      this.rebuildSpatialIndex();
       this.save();
       return true;
     } catch {
@@ -3033,6 +2405,182 @@ class Database {
     return visible.filter((s) => this.canUserConnectSpot(userKey, s));
   }
 
+  // Sessions
+  createSession(params: {
+    tokenHash: string;
+    userId: string;
+    role: 'user' | 'admin';
+    csrfToken: string;
+    expiresAt: string;
+    ipHash?: string;
+    userAgent?: string;
+  }): SessionRecord {
+    this.data.sessions = this.data.sessions || [];
+    this.pruneExpiredSessions(false);
+    const now = new Date().toISOString();
+    const record: SessionRecord = {
+      id: `ses_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+      tokenHash: params.tokenHash,
+      userId: params.userId,
+      role: params.role,
+      csrfToken: params.csrfToken,
+      ipHash: params.ipHash,
+      userAgent: params.userAgent,
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: params.expiresAt,
+    };
+    this.data.sessions.push(record);
+    this.save();
+    return record;
+  }
+
+  getSessionByHash(tokenHash: string): SessionRecord | undefined {
+    this.data.sessions = this.data.sessions || [];
+    const idx = this.data.sessions.findIndex(s => s.tokenHash === tokenHash);
+    if (idx === -1) return undefined;
+    const session = this.data.sessions[idx];
+    if (Date.parse(session.expiresAt) <= Date.now()) {
+      this.data.sessions.splice(idx, 1);
+      this.saveDebounced();
+      return undefined;
+    }
+    return session;
+  }
+
+  touchSession(tokenHash: string, newExpiresAt?: string): SessionRecord | null {
+    this.data.sessions = this.data.sessions || [];
+    const session = this.data.sessions.find(s => s.tokenHash === tokenHash);
+    if (!session) return null;
+    session.lastSeenAt = new Date().toISOString();
+    if (newExpiresAt) {
+      session.expiresAt = newExpiresAt;
+    }
+    this.saveDebounced();
+    return session;
+  }
+
+  deleteSessionByHash(tokenHash: string): boolean {
+    this.data.sessions = this.data.sessions || [];
+    const prevLen = this.data.sessions.length;
+    this.data.sessions = this.data.sessions.filter(s => s.tokenHash !== tokenHash);
+    if (this.data.sessions.length < prevLen) {
+      this.save();
+      return true;
+    }
+    return false;
+  }
+
+  revokeUserSessions(userId: string): number {
+    this.data.sessions = this.data.sessions || [];
+    const prevLen = this.data.sessions.length;
+    this.data.sessions = this.data.sessions.filter(s => s.userId !== userId);
+    const removed = prevLen - this.data.sessions.length;
+    if (removed > 0) {
+      this.save();
+    }
+    return removed;
+  }
+
+  pruneExpiredSessions(persist = true): number {
+    this.data.sessions = this.data.sessions || [];
+    const now = Date.now();
+    const prevLen = this.data.sessions.length;
+    this.data.sessions = this.data.sessions.filter(s => Date.parse(s.expiresAt) > now);
+    const removed = prevLen - this.data.sessions.length;
+    if (removed > 0 && persist) {
+      this.saveDebounced();
+    }
+    return removed;
+  }
+
+  // Login Attempts & Lockout
+  recordLoginFailure(
+    key: string,
+    maxFailures = 5,
+    lockDurationMs = 15 * 60 * 1000,
+    windowMs = 15 * 60 * 1000
+  ): LoginAttemptRecord {
+    this.data.loginAttempts = this.data.loginAttempts || [];
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    let record = this.data.loginAttempts.find(a => a.key === key);
+
+    if (!record) {
+      record = {
+        key,
+        failures: 1,
+        firstFailureAt: nowIso,
+        lastFailureAt: nowIso,
+      };
+      this.data.loginAttempts.push(record);
+    } else {
+      const isLocked = record.lockedUntil && Date.parse(record.lockedUntil) > nowMs;
+      const windowExpired = nowMs - Date.parse(record.firstFailureAt) > windowMs;
+      if (!isLocked && windowExpired) {
+        record.failures = 1;
+        record.firstFailureAt = nowIso;
+        record.lockedUntil = undefined;
+      } else {
+        record.failures += 1;
+      }
+      record.lastFailureAt = nowIso;
+    }
+
+    if (record.failures >= maxFailures) {
+      record.lockedUntil = new Date(nowMs + lockDurationMs).toISOString();
+    }
+
+    this.saveDebounced();
+    return record;
+  }
+
+  getLoginAttempt(key: string): LoginAttemptRecord | undefined {
+    this.data.loginAttempts = this.data.loginAttempts || [];
+    return this.data.loginAttempts.find(a => a.key === key);
+  }
+
+  clearLoginAttempt(key: string): boolean {
+    this.data.loginAttempts = this.data.loginAttempts || [];
+    const prevLen = this.data.loginAttempts.length;
+    this.data.loginAttempts = this.data.loginAttempts.filter(a => a.key !== key);
+    if (this.data.loginAttempts.length < prevLen) {
+      this.saveDebounced();
+      return true;
+    }
+    return false;
+  }
+
+  // Audit Logs
+  appendAuditLog(entry: {
+    actorId?: string;
+    actorUsername?: string;
+    action: string;
+    targetType?: string;
+    targetId?: string;
+    ipHash?: string;
+    details?: Record<string, unknown>;
+  }): AuditLogEntry {
+    this.data.auditLogs = this.data.auditLogs || [];
+    const record: AuditLogEntry = {
+      id: `aud_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+      ...entry,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.auditLogs.push(record);
+    if (this.data.auditLogs.length > 5000) {
+      this.data.auditLogs = this.data.auditLogs.slice(-5000);
+    }
+    this.saveDebounced();
+    return record;
+  }
+
+  getAuditLogs(limit = 100): AuditLogEntry[] {
+    this.data.auditLogs = this.data.auditLogs || [];
+    const safeLimit = Math.max(1, Math.min(limit, 1000));
+    return this.data.auditLogs.slice(-safeLimit).reverse();
+  }
+
   getSystemSettings() {
     return this.data.systemSettings;
   }
@@ -3043,14 +2591,14 @@ class Database {
     const miniPopCount = this.data.spots.filter(s => s.tier === 'mini_pop').length;
     const bigPopCount = this.data.spots.filter(s => s.tier === 'big_pop').length;
     const actualClaimed = this.data.spots.length;
-    const baseOffset = this.data.systemSettings.initialOffsetClaims || 234700;
+    const baseOffset = this.data.systemSettings.initialOffsetClaims ?? 0;
     const claimedCount = baseOffset + actualClaimed;
     const spotsLeft = Math.max(0, totalCapacity - claimedCount);
 
-    // Calculate revenue
+    // Calculate revenue strictly from paid orders
     const revenueINR = this.data.orders
       .filter(o => o.status === 'paid')
-      .reduce((sum, o) => sum + o.amountINR, 0) + (miniPopCount * PRODUCTS.mini_pop.priceINR) + (bigPopCount * PRODUCTS.big_pop.priceINR);
+      .reduce((sum, o) => sum + o.amountINR, 0);
 
     return {
       onlineCount: Math.max(1, this.data.users.length), // Authentic active community members count

@@ -1,28 +1,118 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert';
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
 
-const BASE_URL = 'http://localhost:3000/api';
+function extractCookieHeader(res: Response): string {
+  const setCookies = typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie()
+    : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie') as string] : []);
+  return setCookies
+    .map(raw => raw.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
 
 describe('All Pop Creation Features & Studio Suite', () => {
-  // Helper to ensure server is reachable
-  const checkServer = async () => {
-    const res = await fetch(`${BASE_URL}/spots?limit=1`).catch(() => null);
-    if (!res || !res.ok) {
-      throw new Error('Dev server is not reachable at http://localhost:3000/api');
-    }
-  };
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spotpop-all-pop-'));
+  const tempDbFile = path.join(tempDir, 'test-all-pop-db.json');
 
-  it('1. Mini Pop Creation: sticky note, typography, stickers, drawing, security tier invariants, and ownership', async () => {
-    await checkServer();
+  let server: http.Server;
+  let BASE_URL = '';
+  const prevKeyId = process.env.RAZORPAY_KEY_ID;
+  const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+  const origFetch = globalThis.fetch;
 
-    // Instant login as user1
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
+  type SessionCtx = { cookie: string; csrfToken: string; user: any };
+  const users: Record<string, SessionCtx> = {};
+
+  function signRazorpay(razorpayOrderId: string, paymentId: string): string {
+    return crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update(`${razorpayOrderId}|${paymentId}`)
+      .digest('hex');
+  }
+
+  async function registerUser(username: string): Promise<SessionCtx> {
+    const res = await fetch(`${BASE_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user1' }),
+      body: JSON.stringify({
+        username,
+        displayName: username,
+        email: `${username}@example.com`,
+        password: 'ValidUserPass123!',
+      }),
     });
-    const loginData = await loginRes.json();
-    assert.ok(loginData.token, 'Must receive auth token for user1');
+    const data = await res.json();
+    assert.strictEqual(res.status, 200, `Register ${username} failed: ${JSON.stringify(data)}`);
+    return {
+      cookie: extractCookieHeader(res),
+      csrfToken: data.csrfToken,
+      user: data.user,
+    };
+  }
+
+  before(async () => {
+    process.env.SPOTPOP_DB_FILE = tempDbFile;
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_pop_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_pop_secret';
+
+    let rzpCounter = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === 'https://api.razorpay.com/v1/orders') {
+        rzpCounter += 1;
+        return new Response(
+          JSON.stringify({ id: `order_rzp_pop_${Date.now()}_${rzpCounter}` }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const apiMod = await import('../server/api.ts');
+    const app = express();
+    app.use(express.json({ limit: '10mb' }));
+    app.use('/api', apiMod.apiRouter);
+
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const addr = server.address() as any;
+        BASE_URL = `http://127.0.0.1:${addr.port}/api`;
+        resolve();
+      });
+    });
+
+    users.user1 = await registerUser('user1');
+    users.user2 = await registerUser('user2');
+    users.user3 = await registerUser('user3');
+    users.user4 = await registerUser('user4');
+    users.user5 = await registerUser('user5');
+  });
+
+  after(async () => {
+    globalThis.fetch = origFetch;
+    if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKeyId;
+    if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup errors
+    }
+  });
+
+  it('1. Mini Pop Creation: sticky note, typography, stickers, drawing, security tier invariants, and ownership', async () => {
+    const loginData = users.user1;
 
     // Create Mini Pop draft with full typography, 4 stickers, drawing, and attempt to sneak in photo & audio
     const miniDraft = {
@@ -65,7 +155,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -78,17 +169,19 @@ describe('All Pop Creation Features & Studio Suite', () => {
     assert.ok(orderData.order?.id);
 
     // Verify payment
+    const paymentId1 = `pay_test_${Date.now()}_1`;
     const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'test_verified_signature',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId1,
+        razorpaySignature: signRazorpay(orderData.order.razorpayOrderId, paymentId1),
       }),
     });
     const verifyData = await verifyRes.json();
@@ -116,15 +209,7 @@ describe('All Pop Creation Features & Studio Suite', () => {
   });
 
   it('2. Big Pop Creation: photo crop, adjustments, voice note, 20 stickers, layers, and dimensions', async () => {
-    await checkServer();
-
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user2' }),
-    });
-    const loginData = await loginRes.json();
-    assert.ok(loginData.token);
+    const loginData = users.user2;
 
     // Big Pop with photo, adjustments, voice note, multiple stickers, and layers
     const stickersArray = Array.from({ length: 20 }).map((_, i) => ({
@@ -214,7 +299,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         productId: 'big_pop',
@@ -225,17 +311,19 @@ describe('All Pop Creation Features & Studio Suite', () => {
     const orderData = await orderRes.json();
     assert.strictEqual(orderRes.status, 200);
 
+    const paymentId2 = `pay_test_${Date.now()}_2`;
     const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'test_verified_signature',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId2,
+        razorpaySignature: signRazorpay(orderData.order.razorpayOrderId, paymentId2),
       }),
     });
     const verifyData = await verifyRes.json();
@@ -261,15 +349,7 @@ describe('All Pop Creation Features & Studio Suite', () => {
   });
 
   it('3. Connected Pops: bidirectional linking between existing and new pop', async () => {
-    await checkServer();
-
-    // Login user3
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user3' }),
-    });
-    const loginData = await loginRes.json();
+    const loginData = users.user3;
 
     // Fetch an existing spot to connect to
     const spotsRes = await fetch(`${BASE_URL}/spots?limit=5`);
@@ -282,7 +362,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -300,17 +381,19 @@ describe('All Pop Creation Features & Studio Suite', () => {
     const orderData = await orderRes.json();
     assert.strictEqual(orderRes.status, 200);
 
+    const paymentId3 = `pay_test_${Date.now()}_3`;
     const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'test_verified_signature',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId3,
+        razorpaySignature: signRazorpay(orderData.order.razorpayOrderId, paymentId3),
       }),
     });
     const verifyData = await verifyRes.json();
@@ -330,14 +413,7 @@ describe('All Pop Creation Features & Studio Suite', () => {
   });
 
   it('4. Space-Available Nearby Placement: placing near target spot when slot is available', async () => {
-    await checkServer();
-
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user4' }),
-    });
-    const loginData = await loginRes.json();
+    const loginData = users.user4;
 
     // Get a reference spot
     const spotsRes = await fetch(`${BASE_URL}/spots?limit=5`);
@@ -348,7 +424,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -366,17 +443,19 @@ describe('All Pop Creation Features & Studio Suite', () => {
     const orderData = await orderRes.json();
     assert.strictEqual(orderRes.status, 200);
 
+    const paymentId4 = `pay_test_${Date.now()}_4`;
     const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'test_verified_signature',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId4,
+        razorpaySignature: signRazorpay(orderData.order.razorpayOrderId, paymentId4),
       }),
     });
     const verifyData = await verifyRes.json();
@@ -393,14 +472,7 @@ describe('All Pop Creation Features & Studio Suite', () => {
   });
 
   it('5. Audio Upload Endpoint: accepts audio <= 15s / 500 KB and rejects audio > 15s', async () => {
-    await checkServer();
-
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user1' }),
-    });
-    const { token } = await loginRes.json();
+    const loginData = users.user1;
 
     // Valid small audio (1-second mock sound base64)
     const validAudioBase64 = 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAA+166666';
@@ -408,7 +480,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         audioBase64: validAudioBase64,
@@ -427,7 +500,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         audioBase64: validAudioBase64,
@@ -442,14 +516,7 @@ describe('All Pop Creation Features & Studio Suite', () => {
   });
 
   it('6. Image Upload Pipeline: optimizes and converts image to WebP preview', async () => {
-    await checkServer();
-
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user1' }),
-    });
-    const { token } = await loginRes.json();
+    const loginData = users.user1;
 
     // Valid 1x1 transparent png data url
     const validPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -457,7 +524,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         imageBase64: validPng,
@@ -470,22 +538,15 @@ describe('All Pop Creation Features & Studio Suite', () => {
   });
 
   it('7. Edit Mode: owner updates content, background, stickers without moving or repurchasing', async () => {
-    await checkServer();
-
-    // Login user5
-    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'user5' }),
-    });
-    const loginData = await loginRes.json();
+    const loginData = users.user5;
 
     // First create a spot owned by user5
     const orderRes = await fetch(`${BASE_URL}/orders/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -497,17 +558,19 @@ describe('All Pop Creation Features & Studio Suite', () => {
       }),
     });
     const orderData = await orderRes.json();
+    const paymentId7 = `pay_test_${Date.now()}_7`;
     const verifyRes = await fetch(`${BASE_URL}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
-        razorpayPaymentId: `pay_test_${Date.now()}`,
-        razorpaySignature: 'test_verified_signature',
+        razorpayOrderId: orderData.order.razorpayOrderId,
+        razorpayPaymentId: paymentId7,
+        razorpaySignature: signRazorpay(orderData.order.razorpayOrderId, paymentId7),
       }),
     });
     const verifyData = await verifyRes.json();
@@ -521,7 +584,8 @@ describe('All Pop Creation Features & Studio Suite', () => {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${loginData.token}`,
+        Cookie: loginData.cookie,
+        'X-CSRF-Token': loginData.csrfToken,
       },
       body: JSON.stringify({
         title: 'Edited and Updated Headline',

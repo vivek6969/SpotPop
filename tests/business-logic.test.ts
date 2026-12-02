@@ -29,89 +29,141 @@ describe('Pricing Calculations & Order Integrity', () => {
     assert.equal(PRODUCTS.big_pop.priceINR * 100, PRODUCTS.big_pop.pricePaise);
   });
 
-  test('createRazorpayOrder generates compliant order objects', () => {
-    const miniOrder = createRazorpayOrder('ord_mini_001', 'mini_pop');
-    assert.equal(miniOrder.orderId, 'ord_mini_001');
-    assert.equal(miniOrder.amountINR, 29);
-    assert.equal(miniOrder.amountPaise, 2900);
-    assert.equal(miniOrder.currency, 'INR');
-    assert.ok(miniOrder.razorpayOrderId.startsWith('order_'));
-    assert.ok(miniOrder.description.includes('Mini Pop'));
+  test('createRazorpayOrder generates compliant order objects', async () => {
+    const prevKeyId = process.env.RAZORPAY_KEY_ID;
+    const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    const prevFetch = globalThis.fetch;
 
-    const bigOrder = createRazorpayOrder('ord_big_001', 'big_pop');
-    assert.equal(bigOrder.orderId, 'ord_big_001');
-    assert.equal(bigOrder.amountINR, 99);
-    assert.equal(bigOrder.amountPaise, 9900);
-    assert.equal(bigOrder.currency, 'INR');
-    assert.ok(bigOrder.razorpayOrderId.startsWith('order_'));
-    assert.ok(bigOrder.description.includes('Big Pop'));
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_unit_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_unit_secret';
+
+    let callCount = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      callCount += 1;
+      assert.equal(String(input), 'https://api.razorpay.com/v1/orders');
+      assert.equal(init?.method, 'POST');
+      return new Response(
+        JSON.stringify({ id: `order_rzp_mock_${callCount}` }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const miniOrder = await createRazorpayOrder('ord_mini_001', 'mini_pop');
+      assert.equal(miniOrder.keyId, 'rzp_test_unit_key');
+      assert.equal(miniOrder.orderId, 'ord_mini_001');
+      assert.equal(miniOrder.amountINR, 29);
+      assert.equal(miniOrder.amountPaise, 2900);
+      assert.equal(miniOrder.currency, 'INR');
+      assert.ok(miniOrder.razorpayOrderId.startsWith('order_'));
+      assert.ok(miniOrder.description.includes('Mini Pop'));
+
+      const bigOrder = await createRazorpayOrder('ord_big_001', 'big_pop');
+      assert.equal(bigOrder.keyId, 'rzp_test_unit_key');
+      assert.equal(bigOrder.orderId, 'ord_big_001');
+      assert.equal(bigOrder.amountINR, 99);
+      assert.equal(bigOrder.amountPaise, 9900);
+      assert.equal(bigOrder.currency, 'INR');
+      assert.ok(bigOrder.razorpayOrderId.startsWith('order_'));
+      assert.ok(bigOrder.description.includes('Big Pop'));
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = prevKeyId;
+      if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+    }
   });
 
-  test('createRazorpayOrder throws error on invalid product ID', () => {
-    assert.throws(
+  test('createRazorpayOrder throws error on invalid product ID', async () => {
+    await assert.rejects(
       () => createRazorpayOrder('ord_invalid', 'mega_pop' as ProductTier),
       /Invalid product ID: mega_pop/
     );
   });
 
-  test('verifyPaymentSignature verifies development test tokens', () => {
-    assert.equal(
-      verifyPaymentSignature({
-        razorpayOrderId: 'order_123',
-        razorpayPaymentId: 'pay_test_456',
-        razorpaySignature: 'test_sig_abc',
-      }),
-      true
-    );
+  test('verifyPaymentSignature rejects development test tokens and bypasses (strict HMAC-SHA256 only)', () => {
+    const prevKeyId = process.env.RAZORPAY_KEY_ID;
+    const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_unit_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_unit_secret';
 
-    assert.equal(
-      verifyPaymentSignature({
-        razorpayOrderId: 'order_123',
-        razorpayPaymentId: 'pay_demo_456',
-        razorpaySignature: 'dev_mock_signature_verified',
-      }),
-      true
-    );
+    try {
+      assert.equal(
+        verifyPaymentSignature({
+          razorpayOrderId: 'order_123',
+          razorpayPaymentId: 'pay_test_456',
+          razorpaySignature: 'test_sig_abc',
+        }),
+        false
+      );
+
+      assert.equal(
+        verifyPaymentSignature({
+          razorpayOrderId: 'order_123',
+          razorpayPaymentId: 'pay_demo_456',
+          razorpaySignature: 'dev_mock_signature_verified',
+        }),
+        false
+      );
+    } finally {
+      if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = prevKeyId;
+      if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+    }
   });
 
   test('verifyPaymentSignature verifies HMAC-SHA256 signatures accurately', () => {
-    const secret = process.env.RAZORPAY_KEY_SECRET || 'spotpop_sec_secret_key_2026';
-    const orderId = 'order_prod_998877';
-    const paymentId = 'pay_prod_112233';
+    const prevKeyId = process.env.RAZORPAY_KEY_ID;
+    const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+    const secret = 'rzp_test_hmac_secret_2026';
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_hmac_key';
+    process.env.RAZORPAY_KEY_SECRET = secret;
 
-    const validSig = crypto
-      .createHmac('sha256', secret)
-      .update(`${orderId}|${paymentId}`)
-      .digest('hex');
+    try {
+      const orderId = 'order_prod_998877';
+      const paymentId = 'pay_prod_112233';
 
-    assert.equal(
-      verifyPaymentSignature({
-        razorpayOrderId: orderId,
-        razorpayPaymentId: paymentId,
-        razorpaySignature: validSig,
-      }),
-      true
-    );
+      const validSig = crypto
+        .createHmac('sha256', secret)
+        .update(`${orderId}|${paymentId}`)
+        .digest('hex');
 
-    // Tampered signature must fail
-    assert.equal(
-      verifyPaymentSignature({
-        razorpayOrderId: orderId,
-        razorpayPaymentId: paymentId,
-        razorpaySignature: 'tampered_signature_payload_1234567890abcdef',
-      }),
-      false
-    );
+      assert.equal(
+        verifyPaymentSignature({
+          razorpayOrderId: orderId,
+          razorpayPaymentId: paymentId,
+          razorpaySignature: validSig,
+        }),
+        true
+      );
 
-    // Missing arguments must fail
-    assert.equal(
-      verifyPaymentSignature({
-        razorpayOrderId: '',
-        razorpayPaymentId: paymentId,
-        razorpaySignature: validSig,
-      }),
-      false
-    );
+      // Tampered signature must fail
+      assert.equal(
+        verifyPaymentSignature({
+          razorpayOrderId: orderId,
+          razorpayPaymentId: paymentId,
+          razorpaySignature: 'tampered_signature_payload_1234567890abcdef',
+        }),
+        false
+      );
+
+      // Missing arguments must fail
+      assert.equal(
+        verifyPaymentSignature({
+          razorpayOrderId: '',
+          razorpayPaymentId: paymentId,
+          razorpaySignature: validSig,
+        }),
+        false
+      );
+    } finally {
+      if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+      else process.env.RAZORPAY_KEY_ID = prevKeyId;
+      if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+      else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+    }
   });
 });
 

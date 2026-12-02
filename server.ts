@@ -16,7 +16,12 @@ const __dirname = path.dirname(__filename);
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   const PORT = parseInt(process.env.PORT || '3000', 10);
+  const isProd = process.env.NODE_ENV === 'production';
+  const scriptSrc = isProd
+    ? "script-src 'self' https://checkout.razorpay.com"
+    : "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com";
 
   // Global Security Headers (applied to all routes including /uploads and /api)
   app.use((_req, res, next) => {
@@ -24,9 +29,12 @@ async function startServer() {
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https:; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"
+      `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https:; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self';`
     );
     next();
   });
@@ -196,7 +204,15 @@ async function startServer() {
   });
 
   // Body parser with 30MB limit for up to 16MB binary image/GIF uploads (base64 +33%)
-  app.use(express.json({ limit: '30mb' }));
+  // Capture rawBody for Razorpay webhook HMAC verification
+  app.use(express.json({
+    limit: '30mb',
+    verify: (req, _res, buf) => {
+      if ((req as express.Request).originalUrl?.startsWith('/api/webhooks/razorpay')) {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      }
+    },
+  }));
   app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 
   // API router
@@ -243,9 +259,10 @@ async function startServer() {
       if (spotMatch) spotId = decodeURIComponent(spotMatch[1]);
     }
 
-    const host = req.get('host') || `localhost:${PORT}`;
-    const protocol = req.protocol || 'http';
-    const origin = `${protocol}://${host}`;
+    const configuredAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    const origin = /^https?:\/\//i.test(configuredAppUrl)
+      ? configuredAppUrl
+      : `http://localhost:${PORT}`;
 
     if (spotId) {
       const spot = db.getPublicSpotForViewer(spotId, undefined);

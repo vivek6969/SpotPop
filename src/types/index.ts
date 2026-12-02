@@ -411,6 +411,7 @@ export interface User {
   isPrivate?: boolean;
   role: 'user' | 'admin';
   passwordHash?: string;
+  totpSecret?: string;
   createdAt: string;
   ownedSpotIds: string[];
   followersCount?: number;

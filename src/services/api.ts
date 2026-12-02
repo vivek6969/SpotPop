@@ -2,19 +2,70 @@ import { Spot, CanvasStats, ActivityEvent, ProductTier, Order, User, ModerationR
 
 const API_BASE = '/api';
 
+let csrfToken: string | null = null;
+
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)spotpop_csrf=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function syncCsrfTokenFromPayload(data: unknown): void {
+  if (data && typeof data === 'object' && 'csrfToken' in data) {
+    const token = (data as { csrfToken?: unknown }).csrfToken;
+    if (typeof token === 'string' && token.length > 0) {
+      csrfToken = token;
+    }
+  }
+}
+
+export async function ensureCsrfToken(): Promise<string | null> {
+  const cookieToken = readCsrfCookie();
+  if (cookieToken) {
+    csrfToken = cookieToken;
+    return csrfToken;
+  }
+  if (csrfToken) return csrfToken;
+
+  try {
+    const res = await fetch(`${API_BASE}/auth/csrf`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      syncCsrfTokenFromPayload(data);
+      if (!csrfToken) {
+        csrfToken = readCsrfCookie();
+      }
+    }
+  } catch {
+    // Allow request to proceed; backend will reject if CSRF token is required
+  }
+  return csrfToken;
+}
+
+async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method || 'GET').toUpperCase();
+  const headers = new Headers(init.headers || {});
+
+  if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+    const token = await ensureCsrfToken();
+    if (token && !headers.has('X-CSRF-Token')) {
+      headers.set('X-CSRF-Token', token);
+    }
+  }
+
+  return fetch(input, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+}
+
 function getClientHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   try {
-    const token = localStorage.getItem('spotpop_token');
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const userStr = localStorage.getItem('spotpop_user');
-    if (userStr) {
-      try {
-        const u = JSON.parse(userStr);
-        if (u.id) headers['x-user-id'] = u.id;
-        if (u.username) headers['x-username'] = u.username;
-      } catch (_) { }
-    }
     let viewerId = localStorage.getItem('spotpop_viewer_id');
     if (!viewerId) {
       viewerId = `v_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -50,7 +101,7 @@ export const api = {
       maxY: Math.round(maxY).toString(),
       zoom: zoom.toFixed(2),
     });
-    const res = await fetch(`${API_BASE}/spots/viewport?${params}`, {
+    const res = await apiFetch(`${API_BASE}/spots/viewport?${params}`, {
       headers: getClientHeaders(),
       signal,
     });
@@ -59,14 +110,14 @@ export const api = {
   },
 
   async getSpot(idOrSlug: string): Promise<{ spot: Spot }> {
-    const res = await fetch(`${API_BASE}/spots/${idOrSlug}`);
+    const res = await apiFetch(`${API_BASE}/spots/${idOrSlug}`);
     if (!res.ok) throw new Error('Spot not found');
     return res.json();
   },
 
   async getConnectedSpots(spotId: string, viewer?: string): Promise<{ connectedSpots: Spot[] }> {
     const params = viewer ? `?viewer=${encodeURIComponent(viewer)}` : '';
-    const res = await fetch(`${API_BASE}/spots/${spotId}/connected${params}`, {
+    const res = await apiFetch(`${API_BASE}/spots/${spotId}/connected${params}`, {
       headers: getClientHeaders(),
     });
     if (!res.ok) throw new Error('Failed to fetch connected spots');
@@ -77,7 +128,7 @@ export const api = {
     const headers = getClientHeaders();
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const params = currentSpotId ? `?currentSpotId=${encodeURIComponent(currentSpotId)}` : '';
-    const res = await fetch(`${API_BASE}/spots/connectable${params}`, {
+    const res = await apiFetch(`${API_BASE}/spots/connectable${params}`, {
       headers,
     });
     if (!res.ok) throw new Error('Failed to fetch connectable spots');
@@ -94,7 +145,7 @@ export const api = {
       ...getClientHeaders(),
     };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/spots/${spotId}/connect`, {
+    const res = await apiFetch(`${API_BASE}/spots/${spotId}/connect`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ targetSpotId }),
@@ -116,7 +167,7 @@ export const api = {
       ...getClientHeaders(),
     };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/spots/${spotId}/disconnect`, {
+    const res = await apiFetch(`${API_BASE}/spots/${spotId}/disconnect`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ targetSpotId }),
@@ -129,7 +180,7 @@ export const api = {
   },
 
   async getStats(): Promise<{ stats: CanvasStats }> {
-    const res = await fetch(`${API_BASE}/stats`);
+    const res = await apiFetch(`${API_BASE}/stats`);
     if (!res.ok) throw new Error('Failed to fetch stats');
     return res.json();
   },
@@ -140,19 +191,15 @@ export const api = {
     scope: 'personalized' | 'all' = 'personalized'
   ): Promise<{ activity: ActivityEvent[] }> {
     const headers: Record<string, string> = { ...getClientHeaders() };
-    const effectiveToken = token || localStorage.getItem('spotpop_token') || sessionStorage.getItem('spotpop_token');
-    if (effectiveToken) {
-      headers['Authorization'] = `Bearer ${effectiveToken}`;
-    }
-    if (username) {
-      headers['x-username'] = username;
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
     }
     const params = new URLSearchParams();
     if (username) params.append('username', username);
     if (scope === 'all') params.append('scope', 'all');
 
     const queryStr = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${API_BASE}/activity${queryStr}`, {
+    const res = await apiFetch(`${API_BASE}/activity${queryStr}`, {
       headers,
     });
     if (!res.ok) throw new Error('Failed to fetch activity');
@@ -173,7 +220,7 @@ export const api = {
     total: number;
   }> {
     const params = new URLSearchParams({ q: query, filter });
-    const res = await fetch(`${API_BASE}/search?${params}`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/search?${params}`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Search failed');
     return res.json();
   },
@@ -187,7 +234,7 @@ export const api = {
     const params = new URLSearchParams({ q: query, type, limit: limit.toString() });
     if (viewer) params.set('viewer', viewer);
     const headers: Record<string, string> = { ...getClientHeaders() };
-    const res = await fetch(`${API_BASE}/suggestions?${params}`, { headers });
+    const res = await apiFetch(`${API_BASE}/suggestions?${params}`, { headers });
     if (!res.ok) throw new Error('Failed to fetch suggestions');
     return res.json();
   },
@@ -208,7 +255,7 @@ export const api = {
     if (params.limit) searchParams.set('limit', params.limit.toString());
     if (params.offset) searchParams.set('offset', params.offset.toString());
 
-    const res = await fetch(`${API_BASE}/spots/explore?${searchParams}`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/spots/explore?${searchParams}`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load explore spots');
     return res.json();
   },
@@ -222,7 +269,7 @@ export const api = {
     isLockedAccount?: boolean;
     spots: Spot[];
   }> {
-    const res = await fetch(`${API_BASE}/creators/${encodeURIComponent(username)}`, {
+    const res = await apiFetch(`${API_BASE}/creators/${encodeURIComponent(username)}`, {
       headers: getClientHeaders(),
     });
     if (!res.ok) {
@@ -238,7 +285,7 @@ export const api = {
   ): Promise<{ available: boolean; error?: string; cleanUsername?: string; isCurrent?: boolean }> {
     const headers = getClientHeaders();
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/users/check-username?username=${encodeURIComponent(username)}`, {
+    const res = await apiFetch(`${API_BASE}/users/check-username?username=${encodeURIComponent(username)}`, {
       headers,
     });
     if (!res.ok) {
@@ -249,15 +296,17 @@ export const api = {
   },
 
   async updateCreatorProfile(
-    token: string,
+    token: string | undefined,
     updates: { username?: string; displayName?: string; bio?: string; avatarUrl?: string; websiteUrl?: string; category?: string; isPrivate?: boolean }
   ): Promise<{ user: User }> {
-    const res = await fetch(`${API_BASE}/creators/me`, {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...getClientHeaders(),
+    };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await apiFetch(`${API_BASE}/creators/me`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: JSON.stringify(updates),
     });
     if (!res.ok) {
@@ -269,7 +318,7 @@ export const api = {
 
   async recordShare(spotId: string): Promise<void> {
     try {
-      await fetch(`${API_BASE}/spots/${spotId}/share`, { method: 'POST' });
+      await apiFetch(`${API_BASE}/spots/${spotId}/share`, { method: 'POST' });
     } catch (e) {
       console.warn('Could not record share event', e);
     }
@@ -277,7 +326,7 @@ export const api = {
 
   async toggleSpotLike(spotId: string, action: 'like' | 'unlike' = 'like'): Promise<{ success: boolean; likesCount: number; spot?: Spot } | null> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/like`, {
+      const res = await apiFetch(`${API_BASE}/spots/${spotId}/like`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -296,7 +345,7 @@ export const api = {
 
   async recordView(spotId: string): Promise<{ success: boolean; viewsCount: number } | null> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/view`, {
+      const res = await apiFetch(`${API_BASE}/spots/${spotId}/view`, {
         method: 'POST',
         headers: getClientHeaders(),
       });
@@ -309,7 +358,7 @@ export const api = {
 
   async getComments(spotId: string): Promise<Comment[]> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/comments`, {
+      const res = await apiFetch(`${API_BASE}/spots/${spotId}/comments`, {
         headers: getClientHeaders(),
       });
       if (res.ok) {
@@ -324,7 +373,7 @@ export const api = {
 
   async addComment(spotId: string, text: string, replyToId?: string, authorName?: string, authorAvatar?: string): Promise<Comment | null> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/comments`, {
+      const res = await apiFetch(`${API_BASE}/spots/${spotId}/comments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -347,7 +396,7 @@ export const api = {
 
   async likeComment(commentId: string): Promise<number | null> {
     try {
-      const res = await fetch(`${API_BASE}/comments/${commentId}/like`, {
+      const res = await apiFetch(`${API_BASE}/comments/${commentId}/like`, {
         method: 'POST',
         headers: getClientHeaders(),
       });
@@ -363,7 +412,7 @@ export const api = {
 
   async sendReaction(spotId: string, emoji: string): Promise<Record<string, number> | null> {
     try {
-      const res = await fetch(`${API_BASE}/spots/${spotId}/react`, {
+      const res = await apiFetch(`${API_BASE}/spots/${spotId}/react`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -390,7 +439,7 @@ export const api = {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (params.token) headers['Authorization'] = `Bearer ${params.token}`;
 
-    const res = await fetch(`${API_BASE}/orders/create`, {
+    const res = await apiFetch(`${API_BASE}/orders/create`, {
       method: 'POST',
       headers,
       body: JSON.stringify(params),
@@ -408,7 +457,7 @@ export const api = {
     razorpayPaymentId: string;
     razorpaySignature: string;
   }): Promise<{ success: boolean; spot: Spot; order: Order }> {
-    const res = await fetch(`${API_BASE}/orders/verify`, {
+    const res = await apiFetch(`${API_BASE}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -424,7 +473,7 @@ export const api = {
   },
 
   async uploadImage(imageBase64: string, filename?: string): Promise<{ imageUrl: string }> {
-    const res = await fetch(`${API_BASE}/upload`, {
+    const res = await apiFetch(`${API_BASE}/upload`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -445,7 +494,7 @@ export const api = {
     mimeType: string;
     type: 'voice' | 'music';
   }): Promise<{ success: boolean; audio: import('../types').SpotAudio }> {
-    const res = await fetch(`${API_BASE}/upload-audio`, {
+    const res = await apiFetch(`${API_BASE}/upload-audio`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -468,7 +517,7 @@ export const api = {
     reporterEmail?: string;
     reporterUsername?: string;
   }): Promise<{ success: boolean; report?: ModerationReport }> {
-    const res = await fetch(`${API_BASE}/reports`, {
+    const res = await apiFetch(`${API_BASE}/reports`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -484,21 +533,8 @@ export const api = {
   },
 
   // Auth
-  async instantLogin(username: string): Promise<{ user: User; token: string }> {
-    const res = await fetch(`${API_BASE}/auth/instant-login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Instant test login failed');
-    }
-    return res.json();
-  },
-
-  async login(email: string, password?: string): Promise<{ user: User; token: string }> {
-    const res = await fetch(`${API_BASE}/auth/login`, {
+  async login(email: string, password?: string): Promise<{ user: User; token?: string; csrfToken?: string }> {
+    const res = await apiFetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -507,11 +543,13 @@ export const api = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Login failed');
     }
-    return res.json();
+    const data = await res.json();
+    syncCsrfTokenFromPayload(data);
+    return data;
   },
 
-  async register(params: { email: string; username: string; displayName: string; password?: string }): Promise<{ user: User; token: string }> {
-    const res = await fetch(`${API_BASE}/auth/register`, {
+  async register(params: { email: string; username: string; displayName: string; password?: string }): Promise<{ user: User; token?: string; csrfToken?: string }> {
+    const res = await apiFetch(`${API_BASE}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
@@ -520,22 +558,28 @@ export const api = {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Registration failed');
     }
-    return res.json();
+    const data = await res.json();
+    syncCsrfTokenFromPayload(data);
+    return data;
   },
 
-  async getMe(token: string): Promise<{ user: User }> {
-    const res = await fetch(`${API_BASE}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+  async getMe(token?: string): Promise<{ user: User; csrfToken?: string }> {
+    const headers: Record<string, string> = { ...getClientHeaders() };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await apiFetch(`${API_BASE}/auth/me`, {
+      headers,
     });
     if (!res.ok) throw new Error('Not authenticated');
-    return res.json();
+    const data = await res.json();
+    syncCsrfTokenFromPayload(data);
+    return data;
   },
 
   async logout(token?: string): Promise<void> {
     try {
       const headers: Record<string, string> = { ...getClientHeaders() };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      await fetch(`${API_BASE}/auth/logout`, {
+      await apiFetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
         headers,
       });
@@ -545,9 +589,11 @@ export const api = {
   },
 
   // User Spot Management (See, Update, Delete own pops)
-  async getMySpots(token: string): Promise<{ spots: Spot[] }> {
-    const res = await fetch(`${API_BASE}/user/my-spots`, {
-      headers: { Authorization: `Bearer ${token}` },
+  async getMySpots(token?: string): Promise<{ spots: Spot[] }> {
+    const headers: Record<string, string> = { ...getClientHeaders() };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await apiFetch(`${API_BASE}/user/my-spots`, {
+      headers,
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -559,7 +605,7 @@ export const api = {
   async updateSpot(id: string, updates: Partial<Spot>, token?: string): Promise<{ success: boolean; spot: Spot }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/spots/${id}`, {
+    const res = await apiFetch(`${API_BASE}/spots/${id}`, {
       method: 'PUT',
       headers,
       body: JSON.stringify(updates),
@@ -574,7 +620,7 @@ export const api = {
   async deleteSpot(id: string, token?: string): Promise<{ success: boolean; spotId: string }> {
     const headers: Record<string, string> = { ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    const res = await fetch(`${API_BASE}/spots/${id}`, {
+    const res = await apiFetch(`${API_BASE}/spots/${id}`, {
       method: 'DELETE',
       headers,
     });
@@ -590,7 +636,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders(), 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/${encodeURIComponent(username)}/follow`, {
+    const res = await apiFetch(`${API_BASE}/users/${encodeURIComponent(username)}/follow`, {
       method: 'POST',
       headers,
     });
@@ -606,7 +652,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders(), 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/${encodeURIComponent(cleanUsername)}/unfollow`, {
+    const res = await apiFetch(`${API_BASE}/users/${encodeURIComponent(cleanUsername)}/unfollow`, {
       method: 'POST',
       headers,
     });
@@ -621,7 +667,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/${encodeURIComponent(username)}/follow-requests`, {
+    const res = await apiFetch(`${API_BASE}/users/${encodeURIComponent(username)}/follow-requests`, {
       headers,
     });
     if (!res.ok) {
@@ -639,7 +685,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders(), 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/follow-requests/${encodeURIComponent(requestId)}/accept`, {
+    const res = await apiFetch(`${API_BASE}/users/follow-requests/${encodeURIComponent(requestId)}/accept`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ targetUsername }),
@@ -659,7 +705,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders(), 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/follow-requests/${encodeURIComponent(requestId)}/decline`, {
+    const res = await apiFetch(`${API_BASE}/users/follow-requests/${encodeURIComponent(requestId)}/decline`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ targetUsername }),
@@ -679,7 +725,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/${encodeURIComponent(username)}/followers/${encodeURIComponent(followerId)}`, {
+    const res = await apiFetch(`${API_BASE}/users/${encodeURIComponent(username)}/followers/${encodeURIComponent(followerId)}`, {
       method: 'DELETE',
       headers,
     });
@@ -698,7 +744,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders(), 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/${encodeURIComponent(username)}/privacy`, {
+    const res = await apiFetch(`${API_BASE}/users/${encodeURIComponent(username)}/privacy`, {
       method: 'PUT',
       headers,
       body: JSON.stringify({ isPrivate }),
@@ -725,7 +771,7 @@ export const api = {
     const headers: Record<string, string> = { ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const res = await fetch(`${API_BASE}/users/${encodeURIComponent(username)}/network`, {
+    const res = await apiFetch(`${API_BASE}/users/${encodeURIComponent(username)}/network`, {
       headers,
     });
     if (!res.ok) {
@@ -736,20 +782,72 @@ export const api = {
   },
 
   // Admin
+  async adminLogin(identifier: string, password: string, totpCode?: string): Promise<{ admin?: User; user?: User; csrfToken?: string }> {
+    const res = await apiFetch(`${API_BASE}/admin/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getClientHeaders() },
+      body: JSON.stringify({
+        identifier,
+        password,
+        ...(totpCode && totpCode.trim() ? { totpCode: totpCode.trim() } : {}),
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Admin login failed');
+    }
+    const data = await res.json();
+    syncCsrfTokenFromPayload(data);
+    return data;
+  },
+
+  async adminMe(): Promise<{ admin?: User; user?: User; csrfToken?: string }> {
+    const res = await apiFetch(`${API_BASE}/admin/auth/me`, {
+      headers: getClientHeaders(),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const error = new Error(err.error || 'Admin authentication required') as Error & { status?: number };
+      error.status = res.status;
+      throw error;
+    }
+    const data = await res.json();
+    syncCsrfTokenFromPayload(data);
+    return data;
+  },
+
+  async adminLogout(): Promise<void> {
+    try {
+      await apiFetch(`${API_BASE}/admin/auth/logout`, {
+        method: 'POST',
+        headers: getClientHeaders(),
+      });
+    } catch {
+      // Ignore network errors on admin logout
+    }
+  },
+
+  async getAdminAuditLogs(): Promise<{ logs: any[] }> {
+    const res = await apiFetch(`${API_BASE}/admin/audit-logs`, { headers: getClientHeaders() });
+    if (!res.ok) throw new Error('Failed to load audit logs');
+    const data = await res.json();
+    return { logs: data.logs || data.auditLogs || [] };
+  },
+
   async getAdminMetrics(): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/metrics`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/metrics`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load admin metrics');
     return res.json();
   },
 
   async getAdminSpots(): Promise<{ spots: Spot[] }> {
-    const res = await fetch(`${API_BASE}/admin/spots`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/spots`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load spots');
     return res.json();
   },
 
   async moderateSpot(id: string, updates: { status?: string; moderationStatus?: string }): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/spots/${id}/moderate`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/${id}/moderate`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -759,7 +857,7 @@ export const api = {
   },
 
   async deleteAdminSpot(id: string): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/spots/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/${id}`, {
       method: 'DELETE',
       headers: getClientHeaders(),
     });
@@ -768,7 +866,7 @@ export const api = {
   },
 
   async deleteAdminSpotsBatch(ids: string[]): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/spots/batch-delete`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/batch-delete`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),
@@ -778,7 +876,7 @@ export const api = {
   },
 
   async deleteAllAdminSpots(): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/spots/delete-all`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/delete-all`, {
       method: 'POST',
       headers: getClientHeaders(),
     });
@@ -787,7 +885,7 @@ export const api = {
   },
 
   async createAdminSpot(data: any): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/spots/create`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/create`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -797,13 +895,13 @@ export const api = {
   },
 
   async getAdminReports(): Promise<{ reports: ModerationReport[] }> {
-    const res = await fetch(`${API_BASE}/admin/reports`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/reports`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load reports');
     return res.json();
   },
 
   async resolveReport(id: string, action: 'dismiss' | 'hide_spot' | 'resolve'): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/reports/${id}/resolve`, {
+    const res = await apiFetch(`${API_BASE}/admin/reports/${id}/resolve`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ action }),
@@ -813,7 +911,7 @@ export const api = {
   },
 
   async deleteReport(id: string): Promise<any> {
-    const res = await fetch(`${API_BASE}/admin/reports/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/reports/${id}`, {
       method: 'DELETE',
       headers: getClientHeaders(),
     });
@@ -822,20 +920,20 @@ export const api = {
   },
 
   async getAdminOrders(): Promise<{ orders: Order[] }> {
-    const res = await fetch(`${API_BASE}/admin/orders`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/orders`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load orders');
     return res.json();
   },
 
   async getAdminUsers(): Promise<{ users: User[] }> {
-    const res = await fetch(`${API_BASE}/admin/users`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/users`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load users');
     return res.json();
   },
 
   // Advanced Admin User Management
   async createAdminUser(data: Partial<User> & { password?: string }): Promise<{ success: boolean; user: User }> {
-    const res = await fetch(`${API_BASE}/admin/users`, {
+    const res = await apiFetch(`${API_BASE}/admin/users`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -848,7 +946,7 @@ export const api = {
   },
 
   async updateAdminUser(id: string, updates: Partial<User> & { password?: string }): Promise<{ success: boolean; user: User }> {
-    const res = await fetch(`${API_BASE}/admin/users/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/users/${id}`, {
       method: 'PUT',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -861,7 +959,7 @@ export const api = {
   },
 
   async deleteAdminUser(id: string): Promise<{ success: boolean; deletedSpotIds?: string[] }> {
-    const res = await fetch(`${API_BASE}/admin/users/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/users/${id}`, {
       method: 'DELETE',
       headers: getClientHeaders(),
     });
@@ -873,7 +971,7 @@ export const api = {
   },
 
   async deleteMyAccount(): Promise<{ success: boolean; message: string; deletedSpotIds?: string[] }> {
-    const res = await fetch(`${API_BASE}/users/me`, {
+    const res = await apiFetch(`${API_BASE}/users/me`, {
       method: 'DELETE',
       headers: getClientHeaders(),
     });
@@ -885,7 +983,7 @@ export const api = {
   },
 
   async deleteAdminUsersBatch(ids: string[]): Promise<{ success: boolean; deletedCount: number; deletedSpotIds?: string[] }> {
-    const res = await fetch(`${API_BASE}/admin/users/batch-delete`, {
+    const res = await apiFetch(`${API_BASE}/admin/users/batch-delete`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),
@@ -899,7 +997,7 @@ export const api = {
 
   // Advanced Admin Spot God-Mode
   async updateAdminSpot(id: string, updates: Partial<Spot>): Promise<{ success: boolean; spot: Spot }> {
-    const res = await fetch(`${API_BASE}/admin/spots/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/${id}`, {
       method: 'PUT',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -912,7 +1010,7 @@ export const api = {
   },
 
   async repositionAdminSpot(id: string, coords: { x: number; y: number; rotation?: number }): Promise<{ success: boolean; spot: Spot }> {
-    const res = await fetch(`${API_BASE}/admin/spots/${id}/reposition`, {
+    const res = await apiFetch(`${API_BASE}/admin/spots/${id}/reposition`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(coords),
@@ -926,7 +1024,7 @@ export const api = {
 
   // Advanced Admin Orders Management
   async updateAdminOrder(id: string, updates: Partial<Order>): Promise<{ success: boolean; order: Order }> {
-    const res = await fetch(`${API_BASE}/admin/orders/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/orders/${id}`, {
       method: 'PUT',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
@@ -939,7 +1037,7 @@ export const api = {
   },
 
   async deleteAdminOrder(id: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${API_BASE}/admin/orders/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/orders/${id}`, {
       method: 'DELETE',
       headers: getClientHeaders(),
     });
@@ -952,13 +1050,13 @@ export const api = {
 
   // Advanced Admin Comments Management
   async getAdminComments(): Promise<{ comments: (Comment & { spotTitle?: string })[] }> {
-    const res = await fetch(`${API_BASE}/admin/comments`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/comments`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load comments');
     return res.json();
   },
 
   async deleteAdminComment(id: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${API_BASE}/admin/comments/${id}`, {
+    const res = await apiFetch(`${API_BASE}/admin/comments/${id}`, {
       method: 'DELETE',
       headers: getClientHeaders(),
     });
@@ -968,13 +1066,13 @@ export const api = {
 
   // Advanced Admin Backups Management
   async getAdminBackups(): Promise<{ backups: { filename: string; sizeBytes: number; createdAt: string }[] }> {
-    const res = await fetch(`${API_BASE}/admin/backups`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/backups`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load backups');
     return res.json();
   },
 
   async createAdminBackup(): Promise<{ success: boolean; filename: string }> {
-    const res = await fetch(`${API_BASE}/admin/backups/create`, {
+    const res = await apiFetch(`${API_BASE}/admin/backups/create`, {
       method: 'POST',
       headers: getClientHeaders(),
     });
@@ -983,7 +1081,7 @@ export const api = {
   },
 
   async restoreAdminBackup(filename: string): Promise<{ success: boolean; message: string }> {
-    const res = await fetch(`${API_BASE}/admin/backups/restore`, {
+    const res = await apiFetch(`${API_BASE}/admin/backups/restore`, {
       method: 'POST',
       headers: { ...getClientHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ filename }),
@@ -993,7 +1091,7 @@ export const api = {
   },
 
   async getAdminActivities(): Promise<{ activities: any[] }> {
-    const res = await fetch(`${API_BASE}/admin/activities`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/activities`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load activities');
     return res.json();
   },
@@ -1012,7 +1110,7 @@ export const api = {
     estimatedMonthlyCostUSD: number;
     storageProviderName: string;
   }> {
-    const res = await fetch(`${API_BASE}/admin/storage-stats`, { headers: getClientHeaders() });
+    const res = await apiFetch(`${API_BASE}/admin/storage-stats`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load storage report');
     return res.json();
   },

@@ -1,5 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -11,16 +12,44 @@ import {
   getPopSocialEntries,
 } from '../src/utils/socialLinks.ts';
 
+function extractCookieHeader(res: Response): string {
+  const setCookies = typeof res.headers.getSetCookie === 'function'
+    ? res.headers.getSetCookie()
+    : (res.headers.get('set-cookie') ? [res.headers.get('set-cookie') as string] : []);
+  return setCookies
+    .map(raw => raw.split(';')[0].trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
 describe('Pop Social Media Links Feature', () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spotpop-social-links-'));
   const tempDbFile = path.join(tempDir, 'test-social-db.json');
 
   let server: http.Server;
   let baseUrl = '';
-  let vivekToken = '';
+  let vivekCookie = '';
+  let vivekCsrf = '';
+  let riyaCookie = '';
+  const prevKeyId = process.env.RAZORPAY_KEY_ID;
+  const prevKeySecret = process.env.RAZORPAY_KEY_SECRET;
+  const origFetch = globalThis.fetch;
 
   before(async () => {
     process.env.SPOTPOP_DB_FILE = tempDbFile;
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_social_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_social_secret';
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === 'https://api.razorpay.com/v1/orders') {
+        return new Response(
+          JSON.stringify({ id: `order_rzp_social_${Date.now()}` }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
     const apiMod = await import('../server/api.ts');
 
     const app = express();
@@ -35,17 +64,44 @@ describe('Pop Social Media Links Feature', () => {
       });
     });
 
-    const loginRes = await fetch(`${baseUrl}/auth/login`, {
+    const vivekReg = await fetch(`${baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'vivek@spotpop.in', password: 'demo123' }),
+      body: JSON.stringify({
+        email: 'vivek@spotpop.in',
+        username: 'vivek',
+        displayName: 'Vivek',
+        password: 'VivekStrongPass123!',
+      }),
     });
-    const loginData = await loginRes.json();
-    vivekToken = loginData.token;
-    assert.ok(vivekToken);
+    assert.equal(vivekReg.status, 200);
+    vivekCookie = extractCookieHeader(vivekReg);
+    const vivekData = await vivekReg.json();
+    vivekCsrf = vivekData.csrfToken;
+    assert.ok(vivekCookie && vivekCsrf);
+
+    const riyaReg = await fetch(`${baseUrl}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'riya@spotpop.in',
+        username: 'riya',
+        displayName: 'Riya',
+        password: 'RiyaStrongPass123!',
+      }),
+    });
+    assert.equal(riyaReg.status, 200);
+    riyaCookie = extractCookieHeader(riyaReg);
+    assert.ok(riyaCookie);
   });
 
   after(async () => {
+    globalThis.fetch = origFetch;
+    if (prevKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKeyId;
+    if (prevKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevKeySecret;
+
     if (server) {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -86,7 +142,8 @@ describe('Pop Social Media Links Feature', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${vivekToken}`,
+        Cookie: vivekCookie,
+        'X-CSRF-Token': vivekCsrf,
       },
       body: JSON.stringify({
         productId: 'mini_pop',
@@ -114,17 +171,24 @@ describe('Pop Social Media Links Feature', () => {
     assert.equal(orderRes.status, 200);
     const { order } = await orderRes.json();
 
+    const paymentId = `pay_social_${Date.now()}`;
+    const validSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update(`${order.razorpayOrderId}|${paymentId}`)
+      .digest('hex');
+
     const verifyRes = await fetch(`${baseUrl}/orders/verify`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${vivekToken}`,
+        Cookie: vivekCookie,
+        'X-CSRF-Token': vivekCsrf,
       },
       body: JSON.stringify({
         orderId: order.id,
         razorpayOrderId: order.razorpayOrderId,
-        razorpayPaymentId: `pay_social_${Date.now()}`,
-        razorpaySignature: 'dev_mock_signature_verified',
+        razorpayPaymentId: paymentId,
+        razorpaySignature: validSig,
       }),
     });
     assert.equal(verifyRes.status, 200);
@@ -140,14 +204,8 @@ describe('Pop Social Media Links Feature', () => {
     assert.equal(anonSpotRes.status, 404);
 
     // Authenticated non-follower (riya) receives redacted locked spot with NO leaked social links
-    const riyaLogin = await fetch(`${baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'riya@spotpop.in', password: 'demo123' }),
-    });
-    const riyaData = await riyaLogin.json();
     const lockedRes = await fetch(`${baseUrl}/spots/${spot.id}`, {
-      headers: { Authorization: `Bearer ${riyaData.token}` },
+      headers: { Cookie: riyaCookie },
     });
     assert.equal(lockedRes.status, 200);
     const lockedData = await lockedRes.json();
@@ -160,7 +218,8 @@ describe('Pop Social Media Links Feature', () => {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${vivekToken}`,
+        Cookie: vivekCookie,
+        'X-CSRF-Token': vivekCsrf,
       },
       body: JSON.stringify({
         socialLinks: { instagram: '@updated_vivek' },

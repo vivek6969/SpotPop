@@ -19,10 +19,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onRefreshSpots,
   onSelectSpot,
 }) => {
-  type AdminTab = 'metrics' | 'users' | 'spots' | 'orders' | 'comments' | 'reports' | 'storage';
+  type AdminTab = 'metrics' | 'users' | 'spots' | 'orders' | 'comments' | 'reports' | 'storage' | 'audit';
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Dedicated Admin Security Gate state (strictly separate from regular user auth)
+  const [adminAuthStatus, setAdminAuthStatus] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
+  const [adminUser, setAdminUser] = useState<User | null>(null);
+  const [adminIdentifier, setAdminIdentifier] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminTotpCode, setAdminTotpCode] = useState('');
+  const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
+  const [adminLoggingIn, setAdminLoggingIn] = useState(false);
 
   // Custom warning / confirmation modal state
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -46,6 +55,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [reports, setReports] = useState<ModerationReport[]>([]);
   const [storageStats, setStorageStats] = useState<any>(null);
   const [backups, setBackups] = useState<{ filename: string; sizeBytes: number; createdAt: string }[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   // Selection states
   const [selectedUserIds, setSelectedUserIds] = useState<Set<string>>(new Set());
@@ -110,9 +120,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [newSpotText, setNewSpotText] = useState('');
   const [newSpotShape, setNewSpotShape] = useState<SpotShape>('polaroid');
   const [newSpotBg, setNewSpotBg] = useState('#FFFFFF');
-  const [newSpotImageUrl, setNewSpotImageUrl] = useState(
-    'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80'
-  );
+  const [newSpotImageUrl, setNewSpotImageUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const showToast = (msg: string) => {
@@ -124,7 +132,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const loadData = async () => {
     setLoading(true);
     try {
-      const [m, u, s, o, c, r, st, b] = await Promise.all([
+      const [m, u, s, o, c, r, st, b, al] = await Promise.all([
         api.getAdminMetrics().catch(() => null),
         api.getAdminUsers().catch(() => ({ users: [] })),
         api.getAdminSpots().catch(() => ({ spots: [] })),
@@ -133,6 +141,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         api.getAdminReports().catch(() => ({ reports: [] })),
         api.getStorageStats().catch(() => null),
         api.getAdminBackups().catch(() => ({ backups: [] })),
+        api.getAdminAuditLogs().catch(() => ({ logs: [] })),
       ]);
 
       setMetrics(m);
@@ -143,6 +152,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setReports(r.reports || []);
       setStorageStats(st);
       setBackups(b.backups || []);
+      setAuditLogs(al.logs || []);
       setSelectedUserIds(new Set());
       setSelectedSpotIds(new Set());
     } catch (e: any) {
@@ -154,8 +164,66 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (!isOpen) return;
+    let cancelled = false;
+    setAdminAuthStatus('checking');
+    setAdminLoginError(null);
+
+    api.adminMe()
+      .then((res) => {
+        if (cancelled) return;
+        setAdminUser(res.admin || res.user || null);
+        setAdminAuthStatus('authenticated');
+        loadData();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setAdminUser(null);
+        setAdminAuthStatus('unauthenticated');
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminIdentifier.trim() || !adminPassword) {
+      setAdminLoginError('Username/Email and password are required.');
+      return;
+    }
+    setAdminLoginError(null);
+    setAdminLoggingIn(true);
+    try {
+      const res = await api.adminLogin(adminIdentifier.trim(), adminPassword, adminTotpCode.trim() || undefined);
+      setAdminUser(res.admin || res.user || null);
+      setAdminAuthStatus('authenticated');
+      setAdminPassword('');
+      setAdminTotpCode('');
+      await loadData();
+    } catch (err: any) {
+      setAdminLoginError(err.message || 'Invalid admin credentials.');
+    } finally {
+      setAdminLoggingIn(false);
+    }
+  };
+
+  const handleAdminSignOut = async () => {
+    await api.adminLogout();
+    setAdminUser(null);
+    setAdminAuthStatus('unauthenticated');
+    setUsers([]);
+    setSpots([]);
+    setOrders([]);
+    setComments([]);
+    setReports([]);
+    setAuditLogs([]);
+    setMetrics(null);
+    setStorageStats(null);
+    setBackups([]);
+  };
 
   // =================== FILTERED USERS ===================
   const filteredUsers = useMemo(() => {
@@ -642,6 +710,112 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   if (!isOpen) return null;
 
+  if (adminAuthStatus !== 'authenticated') {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div className="bg-[#0b0d17] border border-white/15 w-full max-w-md rounded-3xl shadow-2xl overflow-hidden text-slate-100 font-sans">
+          <div className="p-5 bg-[#101424] border-b border-white/10 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <SpotPopLogo className="h-5 w-auto" />
+              <span className="font-extrabold text-sm tracking-wide bg-gradient-to-r from-amber-400 via-pink-400 to-purple-400 bg-clip-text text-transparent">
+                ADMIN SECURITY GATE
+              </span>
+            </div>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-sm font-bold transition-colors cursor-pointer"
+              aria-label="Close Admin Security Gate"
+            >
+              <AppIcon name="close" size="sm" />
+            </button>
+          </div>
+
+          <div className="p-6">
+            {adminAuthStatus === 'checking' ? (
+              <div className="py-10 flex flex-col items-center justify-center gap-3 text-slate-400 text-xs">
+                <span className="w-6 h-6 border-2 border-pink-500 border-t-transparent rounded-full animate-spin" />
+                <span>Verifying administrator session...</span>
+              </div>
+            ) : (
+              <form onSubmit={handleAdminLogin} className="space-y-4">
+                <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs leading-relaxed">
+                  Restricted area. Authenticate with dedicated administrator credentials to access SpotPop Master Control.
+                </div>
+
+                {adminLoginError && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-medium">
+                    {adminLoginError}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Username or Email
+                  </label>
+                  <input
+                    type="text"
+                    value={adminIdentifier}
+                    onChange={(e) => setAdminIdentifier(e.target.value)}
+                    placeholder="admin@example.com or admin"
+                    required
+                    autoComplete="username"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:border-[#FF2E93] focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Enter admin password"
+                    required
+                    autoComplete="current-password"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm focus:border-[#FF2E93] focus:outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    6-Digit TOTP Authenticator Code <span className="text-slate-500 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={adminTotpCode}
+                    onChange={(e) => setAdminTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    autoComplete="one-time-code"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-white text-sm font-mono tracking-widest focus:border-[#FF2E93] focus:outline-hidden"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={adminLoggingIn}
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#FF2E93] to-purple-600 text-white font-bold text-sm shadow-lg shadow-pink-500/25 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {adminLoggingIn ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Verifying...</span>
+                    </>
+                  ) : (
+                    <span>Unlock Admin Panel →</span>
+                  )}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md">
       <div className="bg-[#0b0d17] border border-white/15 w-full max-w-7xl h-[92vh] rounded-3xl flex flex-col shadow-2xl overflow-hidden relative text-slate-100 font-sans">
@@ -668,6 +842,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {adminUser?.username && (
+              <span className="hidden sm:inline-flex px-2.5 py-1 rounded-xl bg-white/5 border border-white/10 text-[11px] font-mono text-slate-300">
+                @{adminUser.username}
+              </span>
+            )}
             <button
               onClick={loadData}
               disabled={loading}
@@ -676,6 +855,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             >
               <AppIcon name="refresh" size="xs" className={loading ? 'animate-spin' : ''} />
               <span>Refresh</span>
+            </button>
+            <button
+              onClick={handleAdminSignOut}
+              className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-colors border border-rose-500/30 cursor-pointer"
+              title="Sign out of Admin session"
+            >
+              <span>Admin Sign Out</span>
             </button>
             <button
               onClick={onClose}
@@ -730,6 +916,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             { id: 'comments', label: '💬 Comments', count: comments.length },
             { id: 'reports', label: '🛡️ Reports', count: reports.filter((r) => r.status === 'pending').length },
             { id: 'storage', label: '💾 Storage & Backups', count: backups.length },
+            { id: 'audit', label: '📜 Audit Logs', count: auditLogs.length },
             { id: 'metrics', label: '📈 System Metrics', count: undefined },
           ].map((tab) => (
             <button
@@ -1858,6 +2045,61 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <div className="text-[11px] text-slate-500">Zero Artificial Sine-Wave Inflation</div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ======================================================== */}
+          {/* TAB: AUDIT LOGS                                         */}
+          {/* ======================================================== */}
+          {activeTab === 'audit' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white">Administrator Audit Logs</h3>
+                <span className="text-xs text-slate-400 font-mono">{auditLogs.length} entries</span>
+              </div>
+              {auditLogs.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white/5 border border-white/10 text-center text-xs text-slate-400">
+                  No audit log entries recorded yet.
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-white/10 overflow-hidden bg-white/[0.02]">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-white/5 text-slate-400 uppercase text-[10px]">
+                        <tr>
+                          <th className="px-3 py-2.5">Timestamp</th>
+                          <th className="px-3 py-2.5">Actor</th>
+                          <th className="px-3 py-2.5">Action</th>
+                          <th className="px-3 py-2.5">Target / Details</th>
+                          <th className="px-3 py-2.5">IP</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {auditLogs.map((log: any, idx: number) => (
+                          <tr key={log.id || idx} className="hover:bg-white/[0.03]">
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                              {log.createdAt || log.timestamp ? new Date(log.createdAt || log.timestamp).toLocaleString() : '—'}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-pink-300">
+                              {log.actorUsername || log.adminUsername || log.actorId || log.adminId || 'admin'}
+                            </td>
+                            <td className="px-3 py-2 font-semibold text-white">
+                              {log.action || '—'}
+                            </td>
+                            <td className="px-3 py-2 text-slate-300 max-w-md truncate">
+                              {log.targetId ? `${log.targetType || ''} ${log.targetId}` : ''}{' '}
+                              {log.details ? (typeof log.details === 'string' ? log.details : JSON.stringify(log.details)) : ''}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
+                              {log.ip || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
