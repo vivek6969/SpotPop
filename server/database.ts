@@ -1066,6 +1066,7 @@ class Database {
       taggedUsers: [],
       connectedSpotIds: [],
       nearSpotId: undefined,
+      socialLinks: undefined,
       content: {
         headline: '',
         text: '',

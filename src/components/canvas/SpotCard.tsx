@@ -3,6 +3,7 @@ import { SpotShape, FrameStyle, StickerItem, SpotContent, SpotLayer } from '../.
 import { getPhotoFilterStyle, getCleanFontFamily } from '../../utils/photoFilters';
 import { DEFAULT_SPOT_FALLBACK_SVG } from '../modals/editor/constants';
 import { AppIcon } from '../common/AppIcon';
+import { renderShapeLayerSvg } from '../../utils/shapeSvg';
 
 export interface SpotCardProps {
   tier?: 'mini_pop' | 'big_pop';
@@ -324,21 +325,32 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
 
   // =================== FREE MULTI-LAYER DRAGGING, RESIZING & ROTATING ===================
 
+  const getActualPreviewScale = () => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect && cardWidth > 0 && rect.width > 0) {
+      return rect.width / cardWidth;
+    }
+    return scale || 1;
+  };
+
   const handleLayerPointerDown = (e: React.PointerEvent, layer: SpotLayer) => {
-    if (!interactive || layer.locked) return;
+    if (!interactive) return;
     e.stopPropagation();
     onSelectItem?.(layer.id);
+    if (layer.locked) return;
+    e.preventDefault();
 
+    const activeScale = getActualPreviewScale();
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const startX = layer.x;
     const startY = layer.y;
 
     const onPointerMove = (moveEvt: PointerEvent) => {
-      const dx = (moveEvt.clientX - startClientX) / scale;
-      const dy = (moveEvt.clientY - startClientY) / scale;
-      const maxPeekX = Math.min((layer.width || 40) * 0.3, 14);
-      const maxPeekY = Math.min((layer.height || 40) * 0.3, 14);
+      const dx = (moveEvt.clientX - startClientX) / activeScale;
+      const dy = (moveEvt.clientY - startClientY) / activeScale;
+      const maxPeekX = Math.min((layer.width || 40) * 0.45, 24);
+      const maxPeekY = Math.min((layer.height || 40) * 0.45, 24);
       const newX = Math.round(Math.max(-maxPeekX, Math.min(cardWidth - (layer.width || 40) + maxPeekX, startX + dx)));
       const newY = Math.round(Math.max(-maxPeekY, Math.min(cardHeight - (layer.height || 40) + maxPeekY, startY + dy)));
       onUpdateLayer?.(layer.id, { x: newX, y: newY });
@@ -356,17 +368,24 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
   const handleLayerResizeDown = (e: React.PointerEvent, layer: SpotLayer) => {
     if (!interactive || layer.locked) return;
     e.stopPropagation();
+    e.preventDefault();
+    const activeScale = getActualPreviewScale();
     const startClientX = e.clientX;
     const startClientY = e.clientY;
-    const startW = layer.width;
-    const startH = layer.height;
+    const startW = layer.width || 60;
+    const startH = layer.height || 40;
+    const startFontSize = layer.fontSize || 20;
 
     const onPointerMove = (moveEvt: PointerEvent) => {
-      const dx = (moveEvt.clientX - startClientX) / scale;
-      const dy = (moveEvt.clientY - startClientY) / scale;
+      const dx = (moveEvt.clientX - startClientX) / activeScale;
+      const dy = (moveEvt.clientY - startClientY) / activeScale;
       const newW = Math.max(20, Math.min(cardWidth * 1.5, Math.round(startW + dx)));
       const newH = Math.max(20, Math.min(cardHeight * 1.5, Math.round(startH + dy)));
-      onUpdateLayer?.(layer.id, { width: newW, height: newH });
+      const updates: Partial<SpotLayer> = { width: newW, height: newH };
+      if (layer.type === 'text' && startH > 0) {
+        updates.fontSize = Math.round(Math.max(10, Math.min(72, startFontSize * (newH / startH))));
+      }
+      onUpdateLayer?.(layer.id, updates);
     };
 
     const onPointerUp = () => {
@@ -381,11 +400,13 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
   const handleLayerRotateDown = (e: React.PointerEvent, layer: SpotLayer) => {
     if (!interactive || layer.locked) return;
     e.stopPropagation();
+    e.preventDefault();
+    const activeScale = getActualPreviewScale();
     const startClientX = e.clientX;
     const startRot = layer.rotation || 0;
 
     const onPointerMove = (moveEvt: PointerEvent) => {
-      const dx = (moveEvt.clientX - startClientX) / scale;
+      const dx = (moveEvt.clientX - startClientX) / activeScale;
       const newRot = Math.round((startRot + dx * 1.5) % 360);
       onUpdateLayer?.(layer.id, { rotation: newRot });
     };
@@ -397,77 +418,6 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
 
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-  };
-
-  // Helper for rendering Shape layers
-  const renderShapeLayerSvg = (layer: SpotLayer) => {
-    const fill = layer.fillColor || '#FF2E93';
-    const stroke = layer.borderColor || 'none';
-    const strokeWidth = layer.borderWidth || 0;
-
-    switch (layer.shapeType) {
-      case 'circle':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <circle cx="12" cy="12" r="10" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'heart':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'star':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'arrow':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'cloud':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'lightning':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <polygon points="7 2 17 2 12 11 18 11 7 22 9 13 4 13 7 2" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'diamond':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <polygon points="12 2 22 9 12 22 2 9 12 2" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'flower':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6-4c0-1.1-.9-2-2-2s-2 .9-2 2 .9 2 2 2 2-.9 2-2zm-8 0c0-1.1-.9-2-2-2s-2 .9-2 2 .9 2 2 2 2-.9 2-2zm2-2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'speech_bubble':
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-      case 'rectangle':
-      default:
-        return (
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <rect x="2" y="4" width="20" height="16" rx="3" fill={fill} stroke={stroke} strokeWidth={strokeWidth} />
-          </svg>
-        );
-    }
   };
 
   // =================== FREE TEXT DRAGGING & RESIZING (MAIN, SUB, CREATOR TAG) ===================
@@ -2087,34 +2037,43 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= MULTI-LAYER EDITING ENGINE (Unlimited Layers: Photo, Text, Shape, Sticker) ================= */}
-          {content.layers?.map((layer) => {
+          {content.layers?.map((layer, idx) => {
             if (layer.visible === false) return null;
             const isSelected = interactive && selectedItemId === layer.id;
             const layerFilter = getPhotoFilterStyle(layer.photoAdjustments);
+            const imageSrc = layer.content || layer.imageUrl;
+            const textContent = layer.content || layer.text || '';
+            const isImageBox = layer.type === 'image';
+            const useBoxEffects = isImageBox || (layer.type === 'text' && Boolean(layer.bgBadgeColor));
 
             return (
               <div
                 key={layer.id}
                 onPointerDown={(e) => handleLayerPointerDown(e, layer)}
-                className={`absolute select-none touch-none ${interactive && !layer.locked ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
-                  } ${isSelected ? 'z-40' : 'z-20'}`}
+                className={`absolute select-none touch-none ${interactive ? (layer.locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing') : 'pointer-events-none'}`}
                 style={{
                   left: layer.x,
                   top: layer.y,
                   width: layer.width,
                   height: layer.height,
+                  zIndex: isSelected ? 45 : 21 + idx,
                   transform: `rotate(${layer.rotation || 0}deg)`,
                   transformOrigin: 'center center',
                   mixBlendMode: layer.blendMode || 'normal',
                   opacity: layer.opacity ?? 1,
-                  boxShadow: layer.shadowColor && layer.shadowBlur ? `${layer.shadowOffsetX || 0}px ${layer.shadowOffsetY || 0}px ${layer.shadowBlur}px ${layer.shadowColor}` : undefined,
-                  outline: layer.outlineColor && layer.outlineWidth ? `${layer.outlineWidth}px solid ${layer.outlineColor}` : undefined,
+                  borderRadius: layer.clippingMask ? '9999px' : undefined,
+                  boxShadow: useBoxEffects && layer.shadowBlur
+                    ? `${layer.shadowOffsetX || 0}px ${layer.shadowOffsetY || 0}px ${layer.shadowBlur}px ${layer.shadowColor || 'rgba(0,0,0,0.8)'}`
+                    : undefined,
+                  outline: useBoxEffects && layer.outlineWidth
+                    ? `${layer.outlineWidth}px solid ${layer.outlineColor || '#FF2E93'}`
+                    : undefined,
                 }}
               >
                 {/* Layer Content */}
-                {layer.type === 'image' && layer.content && (
+                {layer.type === 'image' && imageSrc && (
                   <img
-                    src={layer.content}
+                    src={imageSrc}
                     alt={layer.name || 'Layer Image'}
                     decoding="async"
                     onError={(e) => {
@@ -2124,7 +2083,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                         el.src = DEFAULT_SPOT_FALLBACK_SVG;
                       }
                     }}
-                    className={`w-full h-full object-cover select-none pointer-events-none rounded-xs shadow-xs ${layer.clippingMask ? 'rounded-full' : ''
+                    className={`w-full h-full object-cover select-none pointer-events-none shadow-xs ${layer.clippingMask ? 'rounded-full' : 'rounded-xs'
                       }`}
                     style={{
                       filter: layerFilter.filter !== 'none' ? layerFilter.filter : undefined,
@@ -2142,7 +2101,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
 
                 {layer.type === 'text' && (
                   <div
-                    className="w-full h-full flex items-center justify-center pointer-events-none font-bold select-none text-center"
+                    className="w-full h-full flex items-center justify-center pointer-events-none font-bold select-none text-center break-words overflow-hidden px-1"
                     style={{
                       fontFamily: getCleanFontFamily(layer.fontFamily),
                       fontSize: layer.fontSize || 20,
@@ -2150,10 +2109,16 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                       background: layer.textGradient || undefined,
                       WebkitBackgroundClip: layer.textGradient ? 'text' : undefined,
                       WebkitTextFillColor: layer.textGradient ? 'transparent' : undefined,
-                      textShadow: layer.text3D
-                        ? '0 1px 0 #ccc, 0 2px 0 #c9c9c9, 0 3px 0 #bbb, 0 4px 0 #aaa, 0 5px 2px rgba(0,0,0,.3)'
-                        : layer.textGlow ? `0 0 12px ${layer.textGlow}` : '0 2px 8px rgba(0,0,0,0.7)',
-                      WebkitTextStroke: layer.textStroke || undefined,
+                      textShadow: layer.shadowBlur
+                        ? `${layer.shadowOffsetX || 0}px ${layer.shadowOffsetY || 0}px ${layer.shadowBlur}px ${layer.shadowColor || 'rgba(0,0,0,0.8)'}`
+                        : layer.text3D
+                          ? '0 1px 0 #ccc, 0 2px 0 #c9c9c9, 0 3px 0 #bbb, 0 4px 0 #aaa, 0 5px 2px rgba(0,0,0,.3)'
+                          : layer.textGlow
+                            ? `0 0 12px ${typeof layer.textGlow === 'string' ? layer.textGlow : (layer.textColor || '#FF2E93')}`
+                            : '0 2px 8px rgba(0,0,0,0.7)',
+                      WebkitTextStroke: layer.outlineWidth && layer.outlineWidth > 0
+                        ? `${Math.max(0.5, layer.outlineWidth * 0.4)}px ${layer.outlineColor || '#FF2E93'}`
+                        : layer.textStroke || undefined,
                       letterSpacing: layer.letterSpacing ? `${layer.letterSpacing}px` : undefined,
                       lineHeight: layer.lineHeight || 1.1,
                       backgroundColor: layer.bgBadgeColor || undefined,
@@ -2161,7 +2126,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                       borderRadius: layer.bgBadgeColor ? '6px' : undefined,
                     }}
                   >
-                    {layer.content}
+                    {textContent}
                   </div>
                 )}
 

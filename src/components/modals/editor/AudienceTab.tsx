@@ -3,6 +3,7 @@ import { PlanDraft } from './types';
 import { MentionHashtagPopover } from '../../common/MentionHashtagPopover';
 import { api } from '../../../services/api';
 import { Spot } from '../../../types';
+import { SOCIAL_PLATFORMS, normalizeSocialHref, SocialPlatform } from '../../../utils/socialLinks';
 
 interface AudienceTabProps {
   currentDraft: PlanDraft;
@@ -583,6 +584,73 @@ export const AudienceTab: React.FC<AudienceTabProps> = ({
             })}
           </div>
         )}
+      </div>
+
+      {/* 6.5 Social Media & Contact Links */}
+      <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5 focus-within:border-[#FF2E93] transition-colors">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-bold text-white flex items-center gap-1.5">
+            <span>📱</span>
+            <span>Attach Social Media Links</span>
+          </label>
+          <span className="text-[10px] text-slate-400">Optional · Clickable on Pop</span>
+        </div>
+        <p className="text-[10px] text-slate-400">
+          Add your WhatsApp, Instagram, Facebook, X, YouTube, or Website so people can tap directly to reach you.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {SOCIAL_PLATFORMS.map((platform) => {
+            const val = currentDraft.socialLinks?.[platform.id] || '';
+            const resolvedHref = val.trim() ? normalizeSocialHref(platform.id, val) : null;
+            return (
+              <div
+                key={platform.id}
+                className="p-2 rounded-xl bg-black/40 border border-white/10 focus-within:border-pink-500/60 space-y-1"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-slate-200 flex items-center gap-1">
+                    <span>{platform.icon}</span>
+                    <span>{platform.label}</span>
+                  </span>
+                  {val && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = { ...(currentDraft.socialLinks || {}) };
+                        delete next[platform.id as SocialPlatform];
+                        updateDraft({ socialLinks: next });
+                      }}
+                      className="text-[10px] text-slate-400 hover:text-rose-400 cursor-pointer"
+                      aria-label={`Clear ${platform.label}`}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={val}
+                  onChange={(e) =>
+                    updateDraft({
+                      socialLinks: {
+                        ...(currentDraft.socialLinks || {}),
+                        [platform.id]: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder={platform.placeholder}
+                  className="w-full bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                />
+                {val.trim() && (
+                  <p className={`text-[9px] truncate ${resolvedHref ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {resolvedHref ? `↗ ${resolvedHref}` : 'Enter a valid handle, number, or https:// link'}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* 7. Visibility Selector */}

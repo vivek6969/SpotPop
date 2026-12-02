@@ -7,6 +7,7 @@ import { api } from '../../services/api';
 import { AppIcon } from '../common/AppIcon';
 import { FriendsOnlyLockedCard } from './FriendsOnlyLockedCard';
 import { checkAndSoftenVulgarity } from '../../utils/vulgarityFilter';
+import { getPopSocialEntries } from '../../utils/socialLinks';
 
 interface PopReelsModalProps {
   isOpen: boolean;
@@ -1376,6 +1377,30 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                       {renderRichText(spot.content.text)}
                     </p>
                   )}
+
+                  {/* Clickable Social Media Links attached to this Pop */}
+                  {!isSpotLocked && (() => {
+                    const socialEntries = getPopSocialEntries(spot, spot.content);
+                    if (socialEntries.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        {socialEntries.map((entry) => (
+                          <a
+                            key={entry.id}
+                            href={entry.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold backdrop-blur-md shadow-sm transition-all active:scale-95 ${entry.pillClass}`}
+                            title={`Open ${entry.label}`}
+                          >
+                            <span>{entry.icon}</span>
+                            <span>{entry.label}</span>
+                          </a>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   {/* 
                     FULL INTERACTIVE AUDIO CONTROLLER & TIMELINE SCRUBBER

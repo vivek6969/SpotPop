@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 import { checkImageSafety } from '../../services/nsfwSafety';
 import { checkAndSoftenVulgarity, softenVulgarText } from '../../utils/vulgarityFilter';
 import { prepareImageForUpload } from '../../services/imageOptimizer';
+import { sanitizeSocialLinks } from '../../utils/socialLinks';
 import { SpotCard } from '../canvas/SpotCard';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { AppIcon, AppIconName } from '../common/AppIcon';
@@ -18,7 +19,6 @@ import { FramesTab } from './editor/FramesTab';
 import { ThemesTab } from './editor/ThemesTab';
 import { AudioStudioTab } from './editor/AudioStudioTab';
 import { AudienceTab } from './editor/AudienceTab';
-import { LayersStudioTab } from './editor/LayersStudioTab';
 import { BrushStyle, PlanDraft } from './editor/types';
 import {
   FILTER_PRESETS,
@@ -144,6 +144,7 @@ const DEFAULT_MINI_DRAFT: PlanDraft = {
   tags: [],
   taggedUsers: [],
   connectedSpotIds: [],
+  socialLinks: {},
 };
 
 const DEFAULT_BIG_DRAFT: PlanDraft = {
@@ -180,6 +181,7 @@ const DEFAULT_BIG_DRAFT: PlanDraft = {
   tags: [],
   taggedUsers: [],
   connectedSpotIds: [],
+  socialLinks: {},
 };
 
 export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
@@ -271,6 +273,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         tags: editSpot.tags || editSpot.content?.tags || [],
         taggedUsers: editSpot.taggedUsers || editSpot.content?.taggedUsers || [],
         connectedSpotIds: editSpot.connectedSpotIds || editSpot.content?.connectedSpotIds || [],
+        socialLinks: editSpot.content?.socialLinks || editSpot.socialLinks || {},
         audioDraft: editSpot.content?.audio
           ? {
             previewUrl: editSpot.content.audio.url,
@@ -416,7 +419,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
   // Active Tool Tab in Editor
   const [activeEditorTab, setActiveEditorTab] = useState<
-    'photo' | 'adjust' | 'retouch' | 'text' | 'stickers' | 'layers' | 'draw' | 'frames' | 'themes' | 'audio' | 'audience'
+    'photo' | 'adjust' | 'retouch' | 'text' | 'stickers' | 'draw' | 'frames' | 'themes' | 'audio' | 'audience'
   >(initialTier === 'mini_pop' ? 'text' : 'photo');
   const [selectedBgCategory, setSelectedBgCategory] = useState<'all' | 'halloween' | 'christmas' | 'love' | 'retro' | 'classic'>('all');
   const [selectedFontCategory, setSelectedFontCategory] = useState<string>('All');
@@ -432,7 +435,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
     });
   };
 
-  // Layer Management Handlers
+  // Shape & Custom Sticker Element Handlers
   const handleAddImageLayer = (imgUrl: string) => {
     const newLayer: SpotLayer = {
       id: `layer_img_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
@@ -451,84 +454,21 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
     };
     updateDraft({ layers: [...(currentDraft.layers || []), newLayer] });
     setSelectedItemId(newLayer.id);
+    return newLayer.id;
   };
 
   const handleAddShapeLayer = (shapeType: 'rectangle' | 'circle' | 'heart' | 'star' | 'arrow' | 'speech_bubble' | 'cloud' | 'diamond' | 'flower' | 'lightning') => {
     const newLayer: SpotLayer = {
       id: `layer_shp_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
       type: 'shape',
-      name: `${shapeType.toUpperCase()}`,
+      name: shapeType.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
       content: shapeType,
       shapeType,
       fillColor: '#FF2E93',
-      x: 35,
-      y: 40,
+      x: 50,
+      y: 50,
       width: 70,
       height: 70,
-      rotation: 0,
-      opacity: 1,
-      blendMode: 'normal',
-      locked: false,
-      visible: true,
-    };
-    updateDraft({ layers: [...(currentDraft.layers || []), newLayer] });
-    setSelectedItemId(newLayer.id);
-  };
-
-  const handleBringToFront = (id: string) => {
-    const list = [...(currentDraft.layers || [])];
-    const idx = list.findIndex(l => l.id === id);
-    if (idx < 0 || idx === list.length - 1) return;
-    const [item] = list.splice(idx, 1);
-    list.push(item);
-    updateDraft({ layers: list });
-  };
-
-  const handleSendToBack = (id: string) => {
-    const list = [...(currentDraft.layers || [])];
-    const idx = list.findIndex(l => l.id === id);
-    if (idx <= 0) return;
-    const [item] = list.splice(idx, 1);
-    list.unshift(item);
-    updateDraft({ layers: list });
-  };
-
-  const handleMergeLayers = () => {
-    if (!currentDraft.layers || currentDraft.layers.length === 0) return;
-    updateDraft({
-      layers: [
-        {
-          id: `layer_merged_${Date.now()}`,
-          type: 'image',
-          name: 'Merged Composite',
-          content: currentDraft.imageUrl || (currentDraft.layers[0]?.content ?? ''),
-          x: 0,
-          y: 0,
-          width: tier === 'big_pop' ? 170 : 170,
-          height: tier === 'big_pop' ? 210 : 170,
-          rotation: 0,
-          opacity: 1,
-          blendMode: 'normal',
-          locked: false,
-          visible: true,
-        },
-      ],
-    });
-  };
-
-  const handleAddTextLayer = (initialText: string = 'New Text') => {
-    const newLayer: SpotLayer = {
-      id: `layer_txt_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-      type: 'text',
-      name: 'Text Layer',
-      content: initialText,
-      fontFamily: currentDraft.fontFamily,
-      fontSize: 20,
-      textColor: '#FFFFFF',
-      x: 15,
-      y: 50,
-      width: 150,
-      height: 36,
       rotation: 0,
       opacity: 1,
       blendMode: 'normal',
@@ -550,30 +490,6 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       layers: (currentDraft.layers || []).filter(l => l.id !== id),
     });
     if (selectedItemId === id) setSelectedItemId(null);
-  };
-
-  const handleDuplicateLayer = (layer: SpotLayer) => {
-    const newLayer: SpotLayer = {
-      ...layer,
-      id: `layer_dup_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-      name: `${layer.name || 'Layer'} (Copy)`,
-      x: layer.x + 12,
-      y: layer.y + 12,
-    };
-    updateDraft({ layers: [...(currentDraft.layers || []), newLayer] });
-    setSelectedItemId(newLayer.id);
-  };
-
-  const handleReorderLayer = (id: string, direction: 'up' | 'down') => {
-    const list = [...(currentDraft.layers || [])];
-    const idx = list.findIndex(l => l.id === id);
-    if (idx < 0) return;
-    const targetIdx = direction === 'up' ? idx + 1 : idx - 1;
-    if (targetIdx < 0 || targetIdx >= list.length) return;
-    const temp = list[idx];
-    list[idx] = list[targetIdx];
-    list[targetIdx] = temp;
-    updateDraft({ layers: list });
   };
 
   const handleCustomStickerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -607,6 +523,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       if (typeof reader.result === 'string') {
         handleAddImageLayer(reader.result);
       }
+      e.target.value = '';
     };
     reader.readAsDataURL(file);
   };
@@ -678,7 +595,6 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       setActiveEditorTab('themes');
       setIsDrawingMode(false);
     } else if (id.startsWith('layer_')) {
-      setActiveEditorTab('layers');
       setIsDrawingMode(false);
     } else {
       setActiveEditorTab('stickers');
@@ -801,8 +717,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       setMobileActiveSheet('themes');
       setActiveEditorTab('themes');
     } else if (id.startsWith('layer_')) {
-      setMobileActiveSheet('layers');
-      setActiveEditorTab('layers');
+      setMobileActiveSheet(null);
     } else {
       setMobileActiveSheet('stickers');
       setActiveEditorTab('stickers');
@@ -1239,6 +1154,24 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         }
       }
 
+      // Upload any pending inline data URLs on image layers cleanly before submitting
+      let finalLayers = currentDraft.layers || [];
+      if (tier !== 'big_pop') {
+        finalLayers = finalLayers.filter((l) => l.type !== 'image');
+      } else if (finalLayers.some((l) => l.type === 'image' && l.content?.startsWith('data:image'))) {
+        finalLayers = await Promise.all(
+          finalLayers.map(async (layer) => {
+            if (layer.type === 'image' && layer.content?.startsWith('data:image')) {
+              const uploadRes = await api.uploadImage(layer.content, 'layer-photo.png');
+              if (uploadRes?.imageUrl) {
+                return { ...layer, content: uploadRes.imageUrl, imageUrl: uploadRes.imageUrl };
+              }
+            }
+            return layer;
+          })
+        );
+      }
+
       // Respect user audio deletion in Edit Mode (only keep if audioDraft exists)
       let finalAudio: SpotAudio | undefined = currentDraft.audioDraft
         ? {
@@ -1277,6 +1210,8 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         }
       }
 
+      const resolvedSocialLinks = sanitizeSocialLinks(currentDraft.socialLinks);
+
       const draftSpot: Partial<Spot> = {
         shape: currentDraft.shape,
         background: currentDraft.backgroundColor,
@@ -1289,6 +1224,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         tags: currentDraft.tags || [],
         taggedUsers: currentDraft.taggedUsers || [],
         connectedSpotIds: currentDraft.connectedSpotIds || [],
+        socialLinks: resolvedSocialLinks,
         nearSpotId: nearSpot?.id || undefined,
         content: {
           title: resolvedTitle,
@@ -1297,6 +1233,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
           tags: currentDraft.tags || [],
           taggedUsers: currentDraft.taggedUsers || [],
           connectedSpotIds: currentDraft.connectedSpotIds || [],
+          socialLinks: resolvedSocialLinks,
           headline: resolvedHeadline,
           headlineX: currentDraft.headlineX,
           headlineY: currentDraft.headlineY,
@@ -1339,7 +1276,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
           drawingOpacity: currentDraft.drawingOpacity,
           frameStyle: currentDraft.frameStyle,
           photoAdjustments: currentDraft.photoAdjustments,
-          layers: currentDraft.layers,
+          layers: finalLayers,
           isCurvedText: currentDraft.isCurvedText,
           curveRadius: currentDraft.curveRadius,
           textStroke: currentDraft.textStroke,
@@ -1369,8 +1306,10 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
             tags: currentDraft.tags || [],
             taggedUsers: currentDraft.taggedUsers || [],
             connectedSpotIds: currentDraft.connectedSpotIds || [],
+            socialLinks: resolvedSocialLinks || {},
             content: {
               ...(draftSpot.content as SpotContent),
+              socialLinks: resolvedSocialLinks || {},
               imageUrl: finalImageUrl || undefined,
               removeImage: !finalImageUrl,
               audio: (finalAudio === undefined && editSpot.content?.audio ? null : finalAudio) as any,
@@ -1503,7 +1442,6 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       : []),
     { id: 'text', label: 'Text', icon: 'text' as AppIconName },
     { id: 'stickers', label: 'Stickers', icon: 'sticker' as AppIconName },
-    { id: 'layers', label: 'Layers', icon: 'layers' as AppIconName },
     { id: 'draw', label: 'Draw', icon: 'draw' as AppIconName },
     { id: 'frames', label: 'Frames', icon: 'square' as AppIconName },
     { id: 'themes', label: 'Background', icon: 'palette' as AppIconName },
@@ -1596,26 +1534,6 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
             selectedItemId={selectedItemId}
             onUpdateSticker={handleUpdateSticker}
             onDeleteSticker={handleDeleteSticker}
-          />
-        );
-      case 'layers':
-        return (
-          <LayersStudioTab
-            currentDraft={currentDraft}
-            updateDraft={updateDraft}
-            selectedItemId={selectedItemId}
-            setSelectedItemId={setSelectedItemId}
-            handleAddImageLayer={handleAddImageLayer}
-            handleAddTextLayer={handleAddTextLayer}
-            handleAddShapeLayer={handleAddShapeLayer}
-            handleUpdateLayer={handleUpdateLayer}
-            handleDeleteLayer={handleDeleteLayer}
-            handleDuplicateLayer={handleDuplicateLayer}
-            handleReorderLayer={handleReorderLayer}
-            handleBringToFront={handleBringToFront}
-            handleSendToBack={handleSendToBack}
-            handleMergeLayers={handleMergeLayers}
-            onCustomStickerUpload={handleCustomStickerUpload}
           />
         );
       case 'draw':
@@ -2146,17 +2064,19 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                     <span className="text-[11px] font-bold text-white truncate">
                       {activeSelectedSticker
                         ? `Sticker (${activeSelectedSticker.emojiOrIcon}) Selected`
-                        : selectedItemId === 'headline'
-                          ? 'Headline Selected'
-                          : selectedItemId === 'subtext'
-                            ? 'Subtext Selected'
-                            : selectedItemId === 'author'
-                              ? 'Creator Tag Selected'
-                              : selectedItemId === 'photo'
-                                ? 'Photo Selected'
-                                : selectedItemId === 'background'
-                                  ? 'Background Selected'
-                                  : 'Item Selected'}
+                        : activeSelectedLayer
+                          ? `Layer (${activeSelectedLayer.name || activeSelectedLayer.type}) Selected`
+                          : selectedItemId === 'headline'
+                            ? 'Headline Selected'
+                            : selectedItemId === 'subtext'
+                              ? 'Subtext Selected'
+                              : selectedItemId === 'author'
+                                ? 'Creator Tag Selected'
+                                : selectedItemId === 'photo'
+                                  ? 'Photo Selected'
+                                  : selectedItemId === 'background'
+                                    ? 'Background Selected'
+                                    : 'Item Selected'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -2166,6 +2086,17 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                         onClick={() => handleDeleteSticker(activeSelectedSticker.id)}
                         className="px-2 py-0.5 rounded-md bg-rose-600/80 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer flex items-center gap-1"
                         aria-label="Delete Sticker"
+                      >
+                        <AppIcon name="trash" size="xs" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                    {activeSelectedLayer && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLayer(activeSelectedLayer.id)}
+                        className="px-2 py-0.5 rounded-md bg-rose-600/80 hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer flex items-center gap-1"
+                        aria-label="Delete Layer"
                       >
                         <AppIcon name="trash" size="xs" />
                         <span>Delete</span>
@@ -2294,22 +2225,6 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   >
                     <AppIcon name="sticker" size={14} />
                     <span>Stickers</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-active={activeEditorTab === 'layers' && !isDrawingMode}
-                    onClick={() => {
-                      setActiveEditorTab('layers');
-                      setIsDrawingMode(false);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${activeEditorTab === 'layers' && !isDrawingMode
-                      ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-white'
-                      }`}
-                  >
-                    <AppIcon name="layers" size={14} />
-                    <span>Layers</span>
                   </button>
 
                   <button

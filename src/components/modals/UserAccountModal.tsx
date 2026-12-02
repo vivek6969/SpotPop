@@ -494,8 +494,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                   aria-checked={isPrivateAccount}
                 >
                   <span
-                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-md transition-transform duration-200 ease-out ${
-                      isPrivateAccount ? 'translate-x-5' : 'translate-x-0.5'
+                    className={`absolute top-1/2 -translate-y-1/2 left-0.5 w-4.5 h-4.5 rounded-full bg-white shadow-md transition-transform duration-200 ease-out ${
+                      isPrivateAccount ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
                 </button>

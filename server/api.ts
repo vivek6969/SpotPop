@@ -10,6 +10,7 @@ import { imageService } from './imageService.ts';
 import { audioService } from './audioService.ts';
 import { validateInstagramUsername } from '../src/utils/instagramUsername.ts';
 import { checkAndSoftenVulgarity, softenVulgarText } from './vulgarityFilter.ts';
+import { sanitizeSocialLinks } from '../src/utils/socialLinks.ts';
 
 export const apiRouter = Router();
 
@@ -1698,7 +1699,7 @@ apiRouter.put('/spots/:id', (req: Request, res: Response) => {
       return res.status(403).json({ error: 'You do not have permission to edit this Pop' });
     }
 
-    const { content, background, borderColor, shape, creatorName, allowComments, visibility, title, description, location, tags, taggedUsers, connectedSpotIds } = req.body;
+    const { content, background, borderColor, shape, creatorName, allowComments, visibility, title, description, location, tags, taggedUsers, connectedSpotIds, socialLinks } = req.body;
     const updates: Partial<Spot> = {};
 
     if (background) updates.background = background;
@@ -1713,6 +1714,12 @@ apiRouter.put('/spots/:id', (req: Request, res: Response) => {
     if (tags !== undefined) updates.tags = tags;
     if (taggedUsers !== undefined) updates.taggedUsers = taggedUsers;
     if (connectedSpotIds !== undefined) updates.connectedSpotIds = connectedSpotIds;
+    const rawSocial = socialLinks !== undefined ? socialLinks : content?.socialLinks;
+    const hasSocialUpdate = socialLinks !== undefined || (content && 'socialLinks' in content);
+    const cleanedSocialLinks = hasSocialUpdate ? sanitizeSocialLinks(rawSocial) : undefined;
+    if (hasSocialUpdate) {
+      updates.socialLinks = cleanedSocialLinks;
+    }
     if (content) {
       const cleanContentHeadline = content.headline !== undefined ? softenVulgarText(content.headline) : undefined;
       const cleanContentText = content.text !== undefined ? softenVulgarText(content.text) : undefined;
@@ -1741,6 +1748,18 @@ apiRouter.put('/spots/:id', (req: Request, res: Response) => {
       // If audio was explicitly removed in Edit Mode
       if (content.audio === null || ('audio' in content && !content.audio)) {
         delete (mergedContent as any).audio;
+      }
+
+      // Enforce tier boundary: strip image layers on mini_pop
+      if (spot.tier === 'mini_pop' && Array.isArray((mergedContent as any).layers)) {
+        (mergedContent as any).layers = (mergedContent as any).layers.filter((l: any) => l?.type !== 'image');
+      }
+      if (hasSocialUpdate) {
+        if (cleanedSocialLinks) {
+          (mergedContent as any).socialLinks = cleanedSocialLinks;
+        } else {
+          delete (mergedContent as any).socialLinks;
+        }
       }
 
       updates.content = mergedContent;
@@ -1947,6 +1966,7 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
       taggedUsers: draft.taggedUsers || draft.content?.taggedUsers || [],
       connectedSpotIds: draft.connectedSpotIds || draft.content?.connectedSpotIds || [],
       nearSpotId,
+      socialLinks: sanitizeSocialLinks(draft.socialLinks || draft.content?.socialLinks),
       x,
       y,
       width: product.width,
@@ -1964,6 +1984,7 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
         taggedUsers: draft.taggedUsers || draft.content?.taggedUsers || [],
         connectedSpotIds: draft.connectedSpotIds || draft.content?.connectedSpotIds || [],
         nearSpotId,
+        socialLinks: sanitizeSocialLinks(draft.socialLinks || draft.content?.socialLinks),
         headline: cleanHeadline,
         headlineX: draft.content?.headlineX,
         headlineY: draft.content?.headlineY,
@@ -2006,7 +2027,11 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
         frameStyle: draft.content?.frameStyle || 'tape',
         badge: 'NEW',
         photoAdjustments: draft.content?.photoAdjustments || undefined,
-        layers: draft.content?.layers || [],
+        layers: Array.isArray(draft.content?.layers)
+          ? (order.productId === 'mini_pop'
+            ? draft.content.layers.filter((l: any) => l?.type !== 'image')
+            : draft.content.layers)
+          : [],
         isCurvedText: draft.content?.isCurvedText || false,
         curveRadius: draft.content?.curveRadius,
         textStroke: draft.content?.textStroke,

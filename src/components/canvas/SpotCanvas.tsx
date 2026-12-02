@@ -4,6 +4,7 @@ import { SpotCard } from './SpotCard';
 import { api } from '../../services/api';
 import { getCleanFontFamily, getPhotoFilterStyle } from '../../utils/photoFilters';
 import { AppIcon } from '../common/AppIcon';
+import { renderShapeLayerSvg } from '../../utils/shapeSvg';
 
 const CELL_SIZE = 500;
 const CHUNK_SIZE = 1500;
@@ -93,6 +94,64 @@ const FastSpotCard: React.FC<FastSpotCardProps> = React.memo(({ spot, isHighZoom
         </div>
       ) : (
         <div className="flex-1" />
+      )}
+
+      {/* Custom Layers */}
+      {content?.layers && content.layers.length > 0 && (
+        <div className="absolute inset-0 pointer-events-none z-15 overflow-hidden">
+          {content.layers.map((layer) => {
+            if (layer.visible === false) return null;
+            const imgSrc = layer.content || layer.imageUrl;
+            const textContent = layer.content || layer.text || '';
+            return (
+              <div
+                key={layer.id}
+                className="absolute select-none pointer-events-none"
+                style={{
+                  left: layer.x,
+                  top: layer.y,
+                  width: layer.width,
+                  height: layer.height,
+                  transform: layer.rotation ? `rotate(${layer.rotation}deg)` : undefined,
+                  mixBlendMode: layer.blendMode || 'normal',
+                  opacity: layer.opacity ?? 1,
+                }}
+              >
+                {layer.type === 'image' && imgSrc && (
+                  <img
+                    src={imgSrc}
+                    alt={layer.name || 'Layer'}
+                    decoding="async"
+                    className={`w-full h-full object-cover ${layer.clippingMask ? 'rounded-full' : 'rounded-xs'}`}
+                    draggable={false}
+                  />
+                )}
+                {layer.type === 'shape' && renderShapeLayerSvg(layer)}
+                {layer.type === 'text' && (
+                  <div
+                    className="w-full h-full flex items-center justify-center font-bold text-center break-words overflow-hidden"
+                    style={{
+                      fontFamily: getCleanFontFamily(layer.fontFamily),
+                      fontSize: layer.fontSize || 20,
+                      color: layer.textColor || '#FFFFFF',
+                      lineHeight: layer.lineHeight || 1.1,
+                      WebkitTextStroke: layer.outlineWidth && layer.outlineWidth > 0
+                        ? `${Math.max(0.5, layer.outlineWidth * 0.4)}px ${layer.outlineColor || '#FF2E93'}`
+                        : layer.textStroke || undefined,
+                      textShadow: layer.shadowBlur
+                        ? `${layer.shadowOffsetX || 0}px ${layer.shadowOffsetY || 0}px ${layer.shadowBlur}px ${layer.shadowColor || 'rgba(0,0,0,0.8)'}`
+                        : layer.textGlow
+                          ? `0 0 10px ${typeof layer.textGlow === 'string' ? layer.textGlow : (layer.textColor || '#FF2E93')}`
+                          : '0 1px 4px rgba(0,0,0,0.65)',
+                    }}
+                  >
+                    {textContent}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
 
       {/* Stickers */}

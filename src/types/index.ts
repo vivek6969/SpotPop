@@ -240,6 +240,15 @@ export interface SpotAudio {
   type: 'voice' | 'music'; // 'voice' for personal recording, 'music' for short sound clip
 }
 
+export interface SpotSocialLinks {
+  whatsapp?: string;
+  instagram?: string;
+  facebook?: string;
+  x?: string;
+  youtube?: string;
+  website?: string;
+}
+
 export interface SpotContent {
   headline?: string;
   headlineX?: number;
@@ -304,6 +313,7 @@ export interface SpotContent {
   taggedUsers?: string[];
   connectedSpotIds?: string[];
   nearSpotId?: string;
+  socialLinks?: SpotSocialLinks;
   audio?: SpotAudio; // Optional voice note or sound clip (Big Pop only)
 }
 
@@ -320,6 +330,7 @@ export interface Spot {
   taggedUsers?: string[];
   connectedSpotIds?: string[];
   nearSpotId?: string;
+  socialLinks?: SpotSocialLinks;
   x: number;
   y: number;
   width: number;

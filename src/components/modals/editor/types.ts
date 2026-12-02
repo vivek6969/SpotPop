@@ -7,6 +7,7 @@ import {
   PhotoAdjustments,
   BlendMode,
   SpotAudio,
+  SpotSocialLinks,
 } from '../../../types';
 
 export interface AudioDraft {
@@ -95,6 +96,7 @@ export interface PlanDraft {
   tags?: string[];
   taggedUsers?: string[];
   connectedSpotIds?: string[];
+  socialLinks?: SpotSocialLinks;
   audioDraft?: AudioDraft | null;
   audio?: SpotAudio | null;
 }

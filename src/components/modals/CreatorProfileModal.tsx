@@ -964,12 +964,14 @@ export const CreatorProfileModal: React.FC<CreatorProfileModalProps> = ({
                     </div>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={editIsPrivate}
                       onClick={() => setEditIsPrivate(!editIsPrivate)}
-                      className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${editIsPrivate ? 'bg-[#0095F6]' : 'bg-white/20'
+                      className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${editIsPrivate ? 'bg-[#0095F6]' : 'bg-white/20'
                         }`}
                     >
                       <span
-                        className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${editIsPrivate ? 'right-0.5' : 'left-0.5'
+                        className={`absolute top-1/2 -translate-y-1/2 left-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${editIsPrivate ? 'translate-x-5' : 'translate-x-0'
                           }`}
                       />
                     </button>

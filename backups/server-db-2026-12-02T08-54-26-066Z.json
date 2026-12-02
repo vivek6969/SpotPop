@@ -10,7 +10,8 @@
       "createdAt": "2026-11-01T00:00:00.000Z",
       "ownedSpotIds": [
         "sp_spotpop_hero"
-      ]
+      ],
+      "passwordHash": "441b8700dca984cce3683f2dc3bd8b66:e991370181c675cb2e608f0e67132bfd964f96d6c254081239eff156a8083cfc052c0e5a50e9076eb2b4fb215e434d4d41c6bddeaf01ada16de91e6dc7651df6"
     },
     {
       "id": "usr_vivek",
@@ -22,7 +23,8 @@
       "createdAt": "2026-11-03T09:00:00.000Z",
       "ownedSpotIds": [
         "sp_vivek_polaroid"
-      ]
+      ],
+      "passwordHash": "441b8700dca984cce3683f2dc3bd8b66:e991370181c675cb2e608f0e67132bfd964f96d6c254081239eff156a8083cfc052c0e5a50e9076eb2b4fb215e434d4d41c6bddeaf01ada16de91e6dc7651df6"
     },
     {
       "id": "usr_riya",
@@ -33,7 +35,8 @@
       "createdAt": "2026-11-02T14:00:00.000Z",
       "ownedSpotIds": [
         "sp_riya_kabir"
-      ]
+      ],
+      "passwordHash": "441b8700dca984cce3683f2dc3bd8b66:e991370181c675cb2e608f0e67132bfd964f96d6c254081239eff156a8083cfc052c0e5a50e9076eb2b4fb215e434d4d41c6bddeaf01ada16de91e6dc7651df6"
     },
     {
       "id": "usr_user1",
@@ -280,7 +283,8 @@
         "sp_1796129360120_xw3h"
       ],
       "followersCount": 0,
-      "followingCount": 0
+      "followingCount": 0,
+      "passwordHash": "2c7dc3960f92165bb4853848dc7b4daf:6026d3c59914fef1c3abfc2aebc104ffc4fdfa39a5eb28f63178d0c190aa1858d1f4ee5471f3813869827e93f2c873d17cc78f39b2b213c3896c01a8bed85b5b"
     },
     {
       "id": "usr_user2",
@@ -524,7 +528,8 @@
         "sp_1796129359339_918t"
       ],
       "followersCount": 0,
-      "followingCount": 1
+      "followingCount": 1,
+      "passwordHash": "2c7dc3960f92165bb4853848dc7b4daf:6026d3c59914fef1c3abfc2aebc104ffc4fdfa39a5eb28f63178d0c190aa1858d1f4ee5471f3813869827e93f2c873d17cc78f39b2b213c3896c01a8bed85b5b"
     },
     {
       "id": "usr_user3",
@@ -756,7 +761,8 @@
       "followersCount": 0,
       "followingCount": 0,
       "websiteUrl": "https://spotpop.in/@user3",
-      "category": "Music Producer"
+      "category": "Music Producer",
+      "passwordHash": "2c7dc3960f92165bb4853848dc7b4daf:6026d3c59914fef1c3abfc2aebc104ffc4fdfa39a5eb28f63178d0c190aa1858d1f4ee5471f3813869827e93f2c873d17cc78f39b2b213c3896c01a8bed85b5b"
     },
     {
       "id": "usr_user4",
@@ -987,7 +993,8 @@
       ],
       "followersCount": 1,
       "followingCount": 0,
-      "isPrivate": false
+      "isPrivate": false,
+      "passwordHash": "2c7dc3960f92165bb4853848dc7b4daf:6026d3c59914fef1c3abfc2aebc104ffc4fdfa39a5eb28f63178d0c190aa1858d1f4ee5471f3813869827e93f2c873d17cc78f39b2b213c3896c01a8bed85b5b"
     },
     {
       "id": "usr_user5",
@@ -1216,7 +1223,8 @@
         "sp_1796129358745_hfqw"
       ],
       "followersCount": 0,
-      "followingCount": 0
+      "followingCount": 0,
+      "passwordHash": "2c7dc3960f92165bb4853848dc7b4daf:6026d3c59914fef1c3abfc2aebc104ffc4fdfa39a5eb28f63178d0c190aa1858d1f4ee5471f3813869827e93f2c873d17cc78f39b2b213c3896c01a8bed85b5b"
     },
     {
       "id": "usr_mira_c",
@@ -1461,25 +1469,7 @@
         "stickers": [],
         "frameStyle": "none",
         "badge": "ORIGIN",
-        "description": "SpotPop — Buy a Pop. Claim your Spot on the Internet.",
-        "connectedSpotIds": [
-          "sp_1796041284492_7jx7",
-          "sp_1796041358508_4z0v",
-          "sp_1796041399099_4zsh",
-          "sp_1796041855892_lk6m",
-          "sp_1796041956304_w325",
-          "sp_1796043109919_8hnn",
-          "sp_1796043603100_t3jz",
-          "sp_1796044334021_r06w",
-          "sp_1796044410084_qyfj",
-          "sp_1796044612783_vd2b",
-          "sp_1796045165748_sv13",
-          "sp_1796102223238_hb6g",
-          "sp_1796102303501_7te8",
-          "sp_1796103048345_rz58",
-          "sp_1796128530786_iygs",
-          "sp_1796129353990_a557"
-        ]
+        "description": "SpotPop — Buy a Pop. Claim your Spot on the Internet."
       },
       "createdAt": "2026-11-01T10:00:00.000Z",
       "status": "published",
@@ -1546,7 +1536,7 @@
       "createdAt": "2026-11-02T14:22:00.000Z",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 3822,
+      "viewsCount": 3823,
       "sharesCount": 910,
       "commentsCount": 0
     },
@@ -3813,7 +3803,7 @@
       "createdAt": "2026-11-23T15:33:29.007Z",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 700,
+      "viewsCount": 701,
       "sharesCount": 90,
       "commentsCount": 0
     },
@@ -11658,7 +11648,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 946,
+      "viewsCount": 947,
       "likesCount": 280,
       "sharesCount": 42,
       "allowComments": true,
@@ -12162,7 +12152,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 1449,
+      "viewsCount": 1450,
       "likesCount": 361,
       "sharesCount": 42,
       "allowComments": true,
@@ -12834,7 +12824,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 991,
+      "viewsCount": 992,
       "likesCount": 233,
       "sharesCount": 29,
       "allowComments": true,
@@ -19165,7 +19155,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 1362,
+      "viewsCount": 1363,
       "likesCount": 381,
       "sharesCount": 86,
       "allowComments": true,
@@ -22463,7 +22453,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 859,
+      "viewsCount": 860,
       "likesCount": 182,
       "sharesCount": 17,
       "allowComments": true,
@@ -36186,7 +36176,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 277,
+      "viewsCount": 278,
       "likesCount": 47,
       "sharesCount": 3,
       "allowComments": true,
@@ -37309,7 +37299,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 1644,
+      "viewsCount": 1645,
       "likesCount": 304,
       "sharesCount": 56,
       "allowComments": true,
@@ -38087,7 +38077,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 1035,
+      "viewsCount": 1036,
       "likesCount": 212,
       "sharesCount": 37,
       "allowComments": true,
@@ -49679,7 +49669,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 2414,
+      "viewsCount": 2415,
       "likesCount": 473,
       "sharesCount": 95,
       "allowComments": true,
@@ -53879,7 +53869,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 253,
+      "viewsCount": 254,
       "likesCount": 54,
       "sharesCount": 12,
       "allowComments": true,
@@ -62005,7 +61995,7 @@
       "visibility": "public",
       "status": "published",
       "moderationStatus": "approved",
-      "viewsCount": 1023,
+      "viewsCount": 1024,
       "likesCount": 191,
       "sharesCount": 22,
       "allowComments": true,
@@ -69422,7 +69412,7 @@
       "visibility": "public",
       "allowComments": true,
       "moderationStatus": "approved",
-      "viewsCount": 1,
+      "viewsCount": 2,
       "sharesCount": 0,
       "orderId": "ord_1796103055335_38n9",
       "commentsCount": 0

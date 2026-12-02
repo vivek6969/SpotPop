@@ -9,6 +9,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { AppIcon } from '../common/AppIcon';
 import { FriendsOnlyLockedCard } from '../reels/FriendsOnlyLockedCard';
 import { checkAndSoftenVulgarity } from '../../utils/vulgarityFilter';
+import { getPopSocialEntries } from '../../utils/socialLinks';
 
 const QUICK_REACTIONS = ['🔥', '❤️', '👏', '😂', '😮', '🚀', '💯'];
 
@@ -969,6 +970,35 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
           )}
 
           {/* Connected Pops (Memory Thread) */}
+          {(() => {
+            const socialEntries = !isSpotLocked ? getPopSocialEntries(spot, spot.content) : [];
+            if (socialEntries.length === 0) return null;
+            return (
+              <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2 text-left">
+                <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <span>📱</span>
+                  <span>Connect on Social Media</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {socialEntries.map((entry) => (
+                    <a
+                      key={entry.id}
+                      href={entry.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all active:scale-95 ${entry.pillClass}`}
+                      title={`Open ${entry.label}: ${entry.href}`}
+                    >
+                      <span>{entry.icon}</span>
+                      <span>{entry.label}</span>
+                      <span className="opacity-70 text-[10px]">↗</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-2.5 text-left">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-bold text-white">
