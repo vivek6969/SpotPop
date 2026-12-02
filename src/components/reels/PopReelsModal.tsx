@@ -320,6 +320,9 @@ const ReelsAudioPlayer: React.FC<ReelsAudioPlayerProps> = React.memo(
   }
 );
 
+const isReelEligibleSpot = (s: Spot): boolean =>
+  s.status !== 'hidden' && s.id !== 'sp_spotpop_hero' && !s.isPermanentCenter;
+
 export const PopReelsModal: React.FC<PopReelsModalProps> = ({
   isOpen,
   onClose,
@@ -401,6 +404,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
   const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
   const viewedSpotsRef = useRef<Set<string>>(new Set());
+  const preloadedUrlsRef = useRef<Set<string>>(new Set());
   const scrollRafRef = useRef<number | null>(null);
 
   // Shuffled Feed State: Initialized on modal open, preserved across views, and re-shuffled only on explicit Mix click
@@ -418,7 +422,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
 
   // Pure Fisher-Yates shuffle generator (guarantees deduplication and 100% unique order)
   const createShuffledPool = useCallback((sourceSpots: Spot[], pinnedId?: string | null) => {
-    const published = sourceSpots.filter(s => s.status !== 'hidden');
+    const published = sourceSpots.filter(isReelEligibleSpot);
     const uniqueMap = new Map<string, Spot>();
     published.forEach(s => {
       if (!uniqueMap.has(s.id)) {
@@ -530,30 +534,19 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
     }
   }, [spots, isOpen]);
 
-  const displaySpots = shuffledSpots.length > 0 ? shuffledSpots : spots;
+  const fallbackSpots = useMemo(() => spots.filter(isReelEligibleSpot), [spots]);
+  const displaySpots = shuffledSpots.length > 0 ? shuffledSpots : fallbackSpots;
 
-  // Sync initial like, view, and reaction counts
-  useEffect(() => {
-    const likes: Record<string, number> = {};
-    const views: Record<string, number> = {};
-    const reacts: Record<string, Record<string, number>> = {};
-    displaySpots.forEach(s => {
-      likes[s.id] = (s.likesCount !== undefined ? s.likesCount : (s.sharesCount || 0));
-      views[s.id] = s.viewsCount || 0;
-      reacts[s.id] = s.reactions || {};
-    });
-    setLikeCounts(prev => ({ ...likes, ...prev }));
-    setViewCounts(prev => ({ ...views, ...prev }));
-    setReactionCounts(prev => ({ ...reacts, ...prev }));
-  }, [spots, displaySpots]);
-
-  // Record Real View Event when spot becomes active
+  // Record Real View Event and deduplicate preloads when active slide changes
   useEffect(() => {
     if (!isOpen || displaySpots.length === 0) return;
     const currentSpot = displaySpots[activeIndex];
     if (currentSpot && !viewedSpotsRef.current.has(currentSpot.id)) {
       viewedSpotsRef.current.add(currentSpot.id);
-      setViewCounts(prev => ({ ...prev, [currentSpot.id]: (prev[currentSpot.id] || currentSpot.viewsCount || 0) + 1 }));
+      setViewCounts(prev => ({
+        ...prev,
+        [currentSpot.id]: (prev[currentSpot.id] ?? currentSpot.viewsCount ?? 0) + 1,
+      }));
       api.recordView(currentSpot.id).then(res => {
         if (res?.viewsCount) {
           setViewCounts(prev => ({ ...prev, [currentSpot.id]: res.viewsCount }));
@@ -561,22 +554,28 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
       });
     }
 
-    // High-Speed Preloader: Preload next 2 upcoming slides so GIFs & photos play instantly
+    // High-Speed Preloader: Preload next 2 upcoming slides once so GIFs & photos play instantly
     for (let offset = 1; offset <= 2; offset++) {
       const nextSpot = displaySpots[activeIndex + offset];
-      if (nextSpot?.content?.imageUrl) {
+      const imgUrl = nextSpot?.content?.imageUrl;
+      if (imgUrl && !preloadedUrlsRef.current.has(imgUrl)) {
+        preloadedUrlsRef.current.add(imgUrl);
         const preloadImg = new Image();
         preloadImg.decoding = 'async';
-        preloadImg.src = nextSpot.content.imageUrl;
+        preloadImg.src = imgUrl;
       }
     }
+  }, [activeIndex, isOpen, displaySpots]);
 
-    // Keep comments drawer synchronized if opened while navigating
-    if (isCommentsOpen && currentSpot) {
+  // Keep comments drawer synchronized if opened while navigating
+  useEffect(() => {
+    if (!isOpen || !isCommentsOpen || displaySpots.length === 0) return;
+    const currentSpot = displaySpots[activeIndex];
+    if (currentSpot) {
       setCommentsSpotId(currentSpot.id);
       api.getComments(currentSpot.id).then(res => setCommentsList(res || [])).catch(() => {});
     }
-  }, [activeIndex, isOpen, displaySpots, isCommentsOpen]);
+  }, [activeIndex, isOpen, isCommentsOpen, displaySpots]);
 
   // Scroll listener using client height for smooth snap detection with RAF throttle
   const handleScroll = useCallback(() => {
@@ -695,7 +694,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
     }, 1200);
 
     setReactionCounts(prev => {
-      const curSpotReacts = prev[spotId] || {};
+      const curSpotReacts = prev[spotId] ?? spot.reactions ?? {};
       return {
         ...prev,
         [spotId]: {
@@ -984,6 +983,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
             ? 'h-screen max-w-none rounded-none'
             : 'sm:max-w-[430px] h-full sm:h-[94vh] sm:max-h-[850px] sm:rounded-[36px]'
         } bg-[#0A0817] border-0 sm:border sm:border-pink-500/30 relative overflow-hidden flex flex-col justify-between shadow-[0_0_80px_rgba(255,46,147,0.2),0_0_120px_rgba(0,0,0,0.95)] z-20`}
+        style={{ transform: 'translateZ(0)', contain: 'layout style paint' }}
       >
         {/* Ambient Neon Purple Corner Waves */}
         <div className="absolute bottom-0 right-0 w-64 h-48 pointer-events-none opacity-80 z-10 overflow-hidden">
@@ -1075,10 +1075,22 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
           {displaySpots.map((spot, idx) => {
+            // Windowed virtualization: keep empty snap slots offscreen so thousands of blur layers never mount in DOM
+            if (Math.abs(idx - activeIndex) > 2) {
+              return (
+                <div
+                  key={spot.id}
+                  id={`reel-slide-${idx}`}
+                  className="h-full w-full snap-start relative shrink-0 overflow-hidden select-none"
+                  style={{ contain: 'strict' }}
+                />
+              );
+            }
+
             const isLiked = likedSpotIds.has(spot.id);
             const likeCount = likeCounts[spot.id] !== undefined
               ? likeCounts[spot.id]
-              : (spot.likesCount || spot.sharesCount || 0);
+              : (spot.likesCount !== undefined ? spot.likesCount : (spot.sharesCount || 0));
             const viewCount = viewCounts[spot.id] !== undefined ? viewCounts[spot.id] : (spot.viewsCount || 0);
             const spotReactions = reactionCounts[spot.id] || spot.reactions || {};
             const totalReactions = Object.values(spotReactions).reduce((a, b) => a + b, 0);
@@ -1101,6 +1113,7 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                 key={spot.id}
                 id={`reel-slide-${idx}`}
                 className="h-full w-full snap-start relative shrink-0 overflow-hidden select-none flex flex-col justify-between"
+                style={{ contain: 'strict' }}
               >
                 {/* 
                   STAGE CONTAINER:
@@ -1362,20 +1375,6 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
                     <p className="text-white/85 text-xs line-clamp-2 leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
                       {renderRichText(spot.content.text)}
                     </p>
-                  )}
-
-                  {/* Tags & Community Hashtags */}
-                  {spot.content?.tags && spot.content.tags.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                      {spot.content.tags.map((tag, tIdx) => (
-                        <span
-                          key={tIdx}
-                          className="text-[10px] font-bold text-cyan-300 px-1.5 py-0.2 rounded-md bg-cyan-900/30 border border-cyan-500/30"
-                        >
-                          {tag.startsWith('#') ? tag : `#${tag}`}
-                        </span>
-                      ))}
-                    </div>
                   )}
 
                   {/* 

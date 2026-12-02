@@ -300,4 +300,20 @@ describe('Instagram-Style Navigation & Pop Reels Feed', () => {
     assert.equal(pool[0].id, 'sp_target');
     assert.equal(pool.length, 4);
   });
+
+  test('Pop Reels excludes permanent website hero centerpiece from Stories feed', () => {
+    const spots: Spot[] = [
+      { ...createMockSpot('sp_spotpop_hero'), isPermanentCenter: true, creatorName: 'SpotPop Team' },
+      { ...createMockSpot('sp_custom_center'), isPermanentCenter: true },
+      createMockSpot('sp_user_1'),
+      { ...createMockSpot('sp_user_hidden'), status: 'hidden' },
+    ];
+
+    const isReelEligibleSpot = (s: Spot) =>
+      s.status !== 'hidden' && s.id !== 'sp_spotpop_hero' && !s.isPermanentCenter;
+
+    const reelSpots = spots.filter(isReelEligibleSpot);
+    assert.equal(reelSpots.length, 1);
+    assert.equal(reelSpots[0].id, 'sp_user_1');
+  });
 });

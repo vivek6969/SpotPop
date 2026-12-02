@@ -71,9 +71,8 @@
 }
 
 .spotpop-icon-btn:focus-visible {
-  ring: 2px solid var(--icon-color-primary);
-  ring-offset: 2px;
-  ring-offset-color: #090A0F;
+  outline: 2px solid var(--icon-color-primary);
+  outline-offset: 2px;
 }
 
 .spotpop-icon-btn:disabled {

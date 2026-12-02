@@ -4,7 +4,9 @@ import { PRODUCTS } from '../src/types/index.ts';
 
 // Razorpay test credentials or environment variables
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_SpotPopTest2026';
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'spotpop_sec_secret_key_2026';
+const RAZORPAY_KEY_SECRET =
+  process.env.RAZORPAY_KEY_SECRET ||
+  (process.env.NODE_ENV === 'production' ? '' : 'spotpop_sec_secret_key_2026');
 
 export interface CreateOrderParams {
   productId: ProductTier;
@@ -36,33 +38,37 @@ export function verifyPaymentSignature(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
+  allowTestSignatures?: boolean;
 }): boolean {
-  const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = params;
+  const { razorpayOrderId, razorpayPaymentId, razorpaySignature, allowTestSignatures = true } = params;
   if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) return false;
 
-  // In test / simulation mode or when test/dev mock token is passed (strictly non-production only)
-  if (process.env.NODE_ENV !== 'production') {
+  // Test / simulation signatures strictly gated to non-production + enabled testPaymentMode
+  if (process.env.NODE_ENV !== 'production' && allowTestSignatures) {
     if (
-      razorpaySignature.startsWith('test_sig_') ||
+      razorpaySignature.startsWith('test_') ||
       razorpaySignature === 'simulated_test_pass' ||
       razorpaySignature === 'dev_mock_signature_verified' ||
       razorpaySignature.startsWith('dev_') ||
-      razorpayPaymentId.includes('demo') ||
       razorpayPaymentId.startsWith('pay_test_')
     ) {
       return true;
     }
   }
 
-  // Real HMAC-SHA256 signature verification
+  // Real HMAC-SHA256 signature verification (fail closed if secret not configured)
+  if (!RAZORPAY_KEY_SECRET) {
+    console.error('Missing RAZORPAY_KEY_SECRET for payment signature verification');
+    return false;
+  }
   try {
     const generatedSignature = crypto
       .createHmac('sha256', RAZORPAY_KEY_SECRET)
       .update(`${razorpayOrderId}|${razorpayPaymentId}`)
       .digest('hex');
 
-    const bufA = Buffer.from(generatedSignature);
-    const bufB = Buffer.from(razorpaySignature);
+    const bufA = Buffer.from(generatedSignature, 'utf8');
+    const bufB = Buffer.from(razorpaySignature, 'utf8');
 
     if (bufA.length !== bufB.length) {
       return false;

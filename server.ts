@@ -15,7 +15,21 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   const PORT = parseInt(process.env.PORT || '3000', 10);
+
+  // Global Security Headers (applied to all routes including /uploads and /api)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https:; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"
+    );
+    next();
+  });
 
   // Automatically migrate any legacy Base64 images to content-addressed object storage
   await migrateBase64Images().catch(err => console.warn('Image migration notice:', err));
@@ -83,6 +97,14 @@ async function startServer() {
       res.setHeader('Content-Type', mime);
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       return res.sendFile(audioPath);
+    }
+    next();
+  });
+
+  // Block direct public reads of internal upload registry metadata files
+  app.use('/uploads', (req, res, next) => {
+    if (req.path.toLowerCase().endsWith('.json')) {
+      return res.status(403).json({ error: 'Access denied' });
     }
     next();
   });
@@ -162,15 +184,6 @@ async function startServer() {
     console.warn('[BackupManager] Snapshot warning:', e);
   }
 
-  // Security Headers: X-Content-Type-Options, Frame protection, Referrer Policy
-  app.use((_req, res, next) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
-    next();
-  });
-
   // Operational Health Check Endpoint for Container Liveness & SRE Monitoring
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -235,8 +248,8 @@ async function startServer() {
     const origin = `${protocol}://${host}`;
 
     if (spotId) {
-      const spot = db.getSpotByIdOrSlug(spotId);
-      if (spot) {
+      const spot = db.getPublicSpotForViewer(spotId, undefined);
+      if (spot && !spot.isLocked && spot.visibility === 'public') {
         const title = spot.content?.headline
           ? `${spot.content.headline} - by ${spot.creatorName} | SPOTPOP`
           : `${spot.creatorName} on SPOTPOP`;
@@ -294,8 +307,10 @@ async function startServer() {
       const user = db.getUserByUsername(username);
       if (user) {
         const title = `${user.displayName || user.username} (@${user.username}) on SPOTPOP`;
-        const description = user.bio || `Explore ${user.displayName}'s creative spots on SPOTPOP, the infinite living canvas.`;
-        const imageUrl = user.avatarUrl || `${origin}/og-image.png`;
+        const description = user.isPrivate
+          ? `This SPOTPOP creator account is private.`
+          : (user.bio || `Explore ${user.displayName}'s creative spots on SPOTPOP, the infinite living canvas.`);
+        const imageUrl = user.isPrivate ? `${origin}/og-image.png` : (user.avatarUrl || `${origin}/og-image.png`);
         const canonicalUrl = `${origin}/@${encodeURIComponent(user.username)}`;
 
         res.setHeader('Content-Type', 'text/html; charset=utf-8');

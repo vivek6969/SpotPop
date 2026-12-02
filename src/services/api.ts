@@ -186,8 +186,7 @@ export const api = {
   }> {
     const params = new URLSearchParams({ q: query, type, limit: limit.toString() });
     if (viewer) params.set('viewer', viewer);
-    const headers: Record<string, string> = {};
-    if (viewer) headers['x-username'] = viewer;
+    const headers: Record<string, string> = { ...getClientHeaders() };
     const res = await fetch(`${API_BASE}/suggestions?${params}`, { headers });
     if (!res.ok) throw new Error('Failed to fetch suggestions');
     return res.json();
@@ -209,7 +208,7 @@ export const api = {
     if (params.limit) searchParams.set('limit', params.limit.toString());
     if (params.offset) searchParams.set('offset', params.offset.toString());
 
-    const res = await fetch(`${API_BASE}/spots/explore?${searchParams}`);
+    const res = await fetch(`${API_BASE}/spots/explore?${searchParams}`, { headers: getClientHeaders() });
     if (!res.ok) throw new Error('Failed to load explore spots');
     return res.json();
   },
@@ -411,7 +410,10 @@ export const api = {
   }): Promise<{ success: boolean; spot: Spot; order: Order }> {
     const res = await fetch(`${API_BASE}/orders/verify`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getClientHeaders(),
+      },
       body: JSON.stringify(params),
     });
     if (!res.ok) {
@@ -424,7 +426,10 @@ export const api = {
   async uploadImage(imageBase64: string, filename?: string): Promise<{ imageUrl: string }> {
     const res = await fetch(`${API_BASE}/upload`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getClientHeaders(),
+      },
       body: JSON.stringify({ imageBase64, filename }),
     });
     if (!res.ok) {
@@ -442,7 +447,10 @@ export const api = {
   }): Promise<{ success: boolean; audio: import('../types').SpotAudio }> {
     const res = await fetch(`${API_BASE}/upload-audio`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getClientHeaders(),
+      },
       body: JSON.stringify(params),
     });
     if (!res.ok) {
@@ -523,6 +531,19 @@ export const api = {
     return res.json();
   },
 
+  async logout(token?: string): Promise<void> {
+    try {
+      const headers: Record<string, string> = { ...getClientHeaders() };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        headers,
+      });
+    } catch {
+      // Ignore network errors on logout
+    }
+  },
+
   // User Spot Management (See, Update, Delete own pops)
   async getMySpots(token: string): Promise<{ spots: Spot[] }> {
     const res = await fetch(`${API_BASE}/user/my-spots`, {
@@ -536,7 +557,7 @@ export const api = {
   },
 
   async updateSpot(id: string, updates: Partial<Spot>, token?: string): Promise<{ success: boolean; spot: Spot }> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const res = await fetch(`${API_BASE}/spots/${id}`, {
       method: 'PUT',
@@ -551,7 +572,7 @@ export const api = {
   },
 
   async deleteSpot(id: string, token?: string): Promise<{ success: boolean; spotId: string }> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;
     const res = await fetch(`${API_BASE}/spots/${id}`, {
       method: 'DELETE',
@@ -699,6 +720,7 @@ export const api = {
     isRequested: boolean;
     pendingRequestsCount?: number;
     followRequests?: FollowRequestItem[];
+    outgoingRequestedUsernames?: string[];
   }> {
     const headers: Record<string, string> = { ...getClientHeaders() };
     if (token) headers['Authorization'] = `Bearer ${token}`;

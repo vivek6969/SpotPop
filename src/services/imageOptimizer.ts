@@ -19,15 +19,29 @@ export interface OptimizedImageResult {
 export async function prepareImageForUpload(file: File): Promise<OptimizedImageResult> {
   const isGif = file.type === 'image/gif' || file.name.toLowerCase().endsWith('.gif');
 
-  // 1. Animated GIFs: Preserve 100% of frames without rasterizing to static canvas
+  // 1. Animated GIFs: Preserve 100% of frames and read authentic GIF header dimensions
   if (isGif) {
-    const dataUrl = await readFileAsDataUrl(file);
+    const [dataUrl, headerBuf] = await Promise.all([
+      readFileAsDataUrl(file),
+      file.slice(0, 10).arrayBuffer().catch(() => null),
+    ]);
+    let gifWidth = 500;
+    let gifHeight = 500;
+    if (headerBuf && headerBuf.byteLength >= 10) {
+      const view = new DataView(headerBuf);
+      const w = view.getUint16(6, true);
+      const h = view.getUint16(8, true);
+      if (w > 0 && h > 0 && w <= 8192 && h <= 8192) {
+        gifWidth = w;
+        gifHeight = h;
+      }
+    }
     return {
       dataUrl,
       blob: file,
       filename: file.name,
-      width: 500,
-      height: 500,
+      width: gifWidth,
+      height: gifHeight,
     };
   }
 
@@ -107,9 +121,21 @@ export async function prepareImageForUpload(file: File): Promise<OptimizedImageR
 
     ctx.drawImage(imgSource, 0, 0, targetWidth, targetHeight);
 
-    // Convert to high-quality JPEG data URL (quality 0.88 is visually indistinguishable from raw, but 85% smaller)
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    const cleanFilename = file.name.replace(/\.(heic|heif|png|webp|bmp|tiff)$/i, '.jpg');
+    const preserveAlpha =
+      file.type === 'image/png' ||
+      file.type === 'image/webp' ||
+      /\.(png|webp)$/i.test(file.name);
+
+    let dataUrl = canvas.toDataURL(preserveAlpha ? 'image/webp' : 'image/jpeg', preserveAlpha ? 0.90 : 0.88);
+    if (preserveAlpha && !dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/png');
+    }
+    const targetExt = dataUrl.startsWith('data:image/webp')
+      ? '.webp'
+      : dataUrl.startsWith('data:image/png')
+        ? '.png'
+        : '.jpg';
+    const cleanFilename = file.name.replace(/\.(heic|heif|png|webp|bmp|tiff|jpe?g)$/i, targetExt);
 
     return {
       dataUrl,

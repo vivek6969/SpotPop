@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { Spot, CanvasStats, ProductTier, User } from './types';
 import { api } from './services/api';
 import { SpotCanvas } from './components/canvas/SpotCanvas';
@@ -97,6 +97,11 @@ export function App() {
   const [isHelpReportOpen, setIsHelpReportOpen] = useState(false);
   const [helpReportSpotId, setHelpReportSpotId] = useState<string | null>(null);
 
+  // Help/Report & Deep-Link refs
+  const hasHandledDeepLinkRef = useRef(false);
+  const currentUserRef = useRef<User | null>(null);
+  currentUserRef.current = currentUser;
+
   // Fetch Spots and Stats on Mount
   const loadCanvasData = useCallback(async () => {
     try {
@@ -104,35 +109,38 @@ export function App() {
       setSpots(data.spots || []);
       setStats(data.stats || null);
 
-      // Check deep link via URL query param: ?spot=slug or ?creator=username or /@username
-      const urlParams = new URLSearchParams(window.location.search);
-      const spotParam = urlParams.get('spot');
-      const creatorParam = urlParams.get('creator');
+      // Process URL deep-link only once so 15s background polling does not re-open closed modals or hijack camera
+      if (!hasHandledDeepLinkRef.current) {
+        hasHandledDeepLinkRef.current = true;
+        const urlParams = new URLSearchParams(window.location.search);
+        const spotParam = urlParams.get('spot');
+        const creatorParam = urlParams.get('creator');
 
-      if (creatorParam) {
-        setSelectedCreatorUsername(creatorParam);
-      } else {
-        const pathMatch = window.location.pathname.match(/^\/@([a-zA-Z0-9_-]+)/);
-        if (pathMatch) {
-          setSelectedCreatorUsername(pathMatch[1]);
+        if (creatorParam) {
+          setSelectedCreatorUsername(creatorParam);
+        } else {
+          const pathMatch = window.location.pathname.match(/^\/@([a-zA-Z0-9_.]+)/);
+          if (pathMatch) {
+            setSelectedCreatorUsername(pathMatch[1]);
+          }
         }
-      }
 
-      let resolvedSpotKey = spotParam;
-      if (!resolvedSpotKey) {
-        const spotPathMatch = window.location.pathname.match(/^\/(?:spot\/)?(sp_[a-zA-Z0-9_]+|[a-zA-Z0-9-]+)/);
-        if (spotPathMatch && !spotPathMatch[1].startsWith('@') && !['api', 'assets', 'uploads', 'dist'].includes(spotPathMatch[1])) {
-          resolvedSpotKey = spotPathMatch[1];
+        let resolvedSpotKey = spotParam;
+        if (!resolvedSpotKey) {
+          const spotPathMatch = window.location.pathname.match(/^\/(?:spot\/)?(sp_[a-zA-Z0-9_]+|[a-zA-Z0-9-]+)/);
+          if (spotPathMatch && !spotPathMatch[1].startsWith('@') && !['api', 'assets', 'uploads', 'dist'].includes(spotPathMatch[1])) {
+            resolvedSpotKey = spotPathMatch[1];
+          }
         }
-      }
 
-      if (resolvedSpotKey && data.spots) {
-        const found = data.spots.find(s => s.id === resolvedSpotKey || s.slug === resolvedSpotKey);
-        if (found) {
-          setSelectedSpot(found);
-          setHighlightedSpotId(found.id);
-          setTargetFocus({ x: found.x, y: found.y, zoom: 1.25, timestamp: Date.now() });
-          setTimeout(() => setHighlightedSpotId(null), 3500);
+        if (resolvedSpotKey && data.spots) {
+          const found = data.spots.find(s => s.id === resolvedSpotKey || s.slug === resolvedSpotKey);
+          if (found) {
+            setSelectedSpot(found);
+            setHighlightedSpotId(found.id);
+            setTargetFocus({ x: found.x, y: found.y, zoom: 1.25, timestamp: Date.now() });
+            setTimeout(() => setHighlightedSpotId(null), 3500);
+          }
         }
       }
     } catch (e) {
@@ -141,19 +149,28 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    loadCanvasData();
-
-    // Check saved session in localStorage
-    const savedToken = localStorage.getItem('spotpop_token');
-    if (savedToken) {
-      setAuthToken(savedToken);
-      api.getMe(savedToken)
-        .then(res => {
-          setCurrentUser(res.user);
-          loadCanvasData();
-        })
-        .catch(() => localStorage.removeItem('spotpop_token'));
-    }
+    let cancelled = false;
+    const initSessionAndCanvas = async () => {
+      const savedToken = localStorage.getItem('spotpop_token') || sessionStorage.getItem('spotpop_token');
+      if (savedToken) {
+        setAuthToken(savedToken);
+        try {
+          const res = await api.getMe(savedToken);
+          if (!cancelled) setCurrentUser(res.user);
+        } catch {
+          localStorage.removeItem('spotpop_token');
+          sessionStorage.removeItem('spotpop_token');
+          if (!cancelled) setAuthToken(null);
+        }
+      }
+      if (!cancelled) {
+        await loadCanvasData();
+      }
+    };
+    initSessionAndCanvas();
+    return () => {
+      cancelled = true;
+    };
   }, [loadCanvasData]);
 
   // Sync incoming friend requests count for notification badge
@@ -231,9 +248,10 @@ export function App() {
         eventSource.addEventListener('user_follow_updated', (e: MessageEvent) => {
           try {
             const data = JSON.parse(e.data);
-            if (currentUser && (
-              data.targetUsername?.toLowerCase() === currentUser.username.toLowerCase() ||
-              data.targetUsername?.toLowerCase() === currentUser.id.toLowerCase()
+            const activeUser = currentUserRef.current;
+            if (activeUser && (
+              data.targetUsername?.toLowerCase() === activeUser.username.toLowerCase() ||
+              data.targetUsername?.toLowerCase() === activeUser.id.toLowerCase()
             )) {
               const name = data.followerDisplayName || data.followerUsername || 'Someone';
               const isReq = data.isRequested || data.followStatus === 'pending';
@@ -265,14 +283,14 @@ export function App() {
 
     connectLiveStream();
 
-    // Visibility-aware smart background refresh fallback (sync every 15s if visible)
+    // Visibility-aware smart background refresh fallback (60s safety net; primary updates arrive via SSE)
     const handleVisibilitySync = () => {
       if (document.visibilityState === 'visible') {
         loadCanvasData();
       }
     };
 
-    pollInterval = setInterval(handleVisibilitySync, 15000);
+    pollInterval = setInterval(handleVisibilitySync, 60000);
     document.addEventListener('visibilitychange', handleVisibilitySync);
 
     return () => {
@@ -287,10 +305,16 @@ export function App() {
   }, [loadCanvasData]);
 
   // Auth Callbacks: Fully reactive real-time state synchronization
-  const handleLoginSuccess = async (user: User, token: string) => {
+  const handleLoginSuccess = async (user: User, token: string, rememberMe: boolean = true) => {
     setCurrentUser(user);
     setAuthToken(token);
-    localStorage.setItem('spotpop_token', token);
+    if (rememberMe) {
+      localStorage.setItem('spotpop_token', token);
+      sessionStorage.removeItem('spotpop_token');
+    } else {
+      sessionStorage.setItem('spotpop_token', token);
+      localStorage.removeItem('spotpop_token');
+    }
     setIsAccountOpen(false);
     // Reload canvas spots live so private/friends-only spots unlock immediately
     await loadCanvasData();
@@ -304,9 +328,11 @@ export function App() {
   };
 
   const handleLogout = async () => {
+    await api.logout(authToken || undefined);
     setCurrentUser(null);
     setAuthToken(null);
     localStorage.removeItem('spotpop_token');
+    sessionStorage.removeItem('spotpop_token');
     setIsAccountOpen(false);
     setSelectedCreatorUsername(null);
     setSelectedSpot(null);
@@ -323,6 +349,7 @@ export function App() {
     setCurrentUser(null);
     setAuthToken(null);
     localStorage.removeItem('spotpop_token');
+    sessionStorage.removeItem('spotpop_token');
     setIsAccountOpen(false);
     setSelectedCreatorUsername(null);
     setSelectedSpot(null);
@@ -341,10 +368,7 @@ export function App() {
       zoom: 1.25,
       timestamp: Date.now(),
     });
-    // Open details if logged in
-    if (currentUser) {
-      setSelectedSpot(spot);
-    }
+    setSelectedSpot(spot);
     setTimeout(() => {
       setHighlightedSpotId(prev => (prev === spot.id ? null : prev));
     }, 3500);
@@ -379,13 +403,11 @@ export function App() {
 
   // Permanently delete a spot from canvas and backend with instant zero-refresh reactivity
   const handleDeleteSpot = async (spot: Spot) => {
-    if (!currentUser) return;
-    try {
-      await api.deleteSpot(spot.id, authToken || undefined);
-    } catch (err) {
-      console.error('Failed to delete spot from backend:', err);
+    if (!currentUser) {
+      throw new Error('Please sign in to delete a Pop');
     }
-    // Instantly remove from local canvas state
+    await api.deleteSpot(spot.id, authToken || undefined);
+    // Remove from local canvas state ONLY after backend confirms deletion
     setSpots(prev => prev.filter(s => s.id !== spot.id));
     if (selectedSpot?.id === spot.id) {
       setSelectedSpot(null);
@@ -452,7 +474,7 @@ export function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#090A0F] text-slate-100 font-sans">
+    <div className={`relative w-screen h-screen overflow-hidden bg-[#090A0F] text-slate-100 font-sans${(isStoriesOpen || isCreateModalOpen || isAdminOpen) ? ' canvas-paused' : ''}`}>
       {/* Offline Status Warning Indicator */}
       <OfflineIndicator />
 
@@ -612,43 +634,45 @@ export function App() {
         )}
 
         {/* Spot Detail Modal */}
-        <SpotDetailModal
-          spot={selectedSpot}
-          currentUser={currentUser}
-          authToken={authToken}
-          onClose={() => setSelectedSpot(null)}
-          onSearchTag={(tag) => {
-            setSelectedSpot(null);
-            setSearchInitialQuery(tag);
-            setIsSearchOpen(true);
-          }}
-          onOpenShareKit={(spot) => {
-            setSelectedSpot(null);
-            setShareKitSpot(spot);
-          }}
-          onFlyToSpot={flyToSpot}
-          onOpenCreatorProfile={(username) => {
-            setSelectedCreatorUsername(username);
-          }}
-          onEditSpot={handleEditSpot}
-          onDeleteSpot={handleDeleteSpot}
-          onRequireLogin={() => setIsAccountOpen(true)}
-          onStartCreate={() => {
-            setSelectedSpot(null);
-            handleStartCreate();
-          }}
-          onClaimNearby={(neighbor) => {
-            setSelectedSpot(null);
-            setTargetFocus({ x: neighbor.x + 190, y: neighbor.y, zoom: 1.25, timestamp: Date.now() });
-            handleStartCreate(undefined, neighbor);
-          }}
-          onFollowChange={(creatorName) => {
-            setSpots(prev => prev.map(s => s.creatorName.toLowerCase() === creatorName.toLowerCase() ? { ...s, isLocked: false } : s));
-            if (selectedSpot && selectedSpot.creatorName.toLowerCase() === creatorName.toLowerCase()) {
-              setSelectedSpot(prev => prev ? { ...prev, isLocked: false } : null);
-            }
-          }}
-        />
+        {selectedSpot && (
+          <SpotDetailModal
+            spot={selectedSpot}
+            currentUser={currentUser}
+            authToken={authToken}
+            onClose={() => setSelectedSpot(null)}
+            onSearchTag={(tag) => {
+              setSelectedSpot(null);
+              setSearchInitialQuery(tag);
+              setIsSearchOpen(true);
+            }}
+            onOpenShareKit={(spot) => {
+              setSelectedSpot(null);
+              setShareKitSpot(spot);
+            }}
+            onFlyToSpot={flyToSpot}
+            onOpenCreatorProfile={(username) => {
+              setSelectedCreatorUsername(username);
+            }}
+            onEditSpot={handleEditSpot}
+            onDeleteSpot={handleDeleteSpot}
+            onRequireLogin={() => setIsAccountOpen(true)}
+            onStartCreate={() => {
+              setSelectedSpot(null);
+              handleStartCreate();
+            }}
+            onClaimNearby={(neighbor) => {
+              setSelectedSpot(null);
+              setTargetFocus({ x: neighbor.x + 190, y: neighbor.y, zoom: 1.25, timestamp: Date.now() });
+              handleStartCreate(undefined, neighbor);
+            }}
+            onFollowChange={(creatorName) => {
+              setSpots(prev => prev.map(s => s.creatorName.toLowerCase() === creatorName.toLowerCase() ? { ...s, isLocked: false } : s));
+              if (selectedSpot && selectedSpot.creatorName.toLowerCase() === creatorName.toLowerCase()) {
+                setSelectedSpot(prev => prev ? { ...prev, isLocked: false } : null);
+              }
+            }}
+          />
+        )}
 
         {/* Viral Share Kit Modal */}
         {shareKitSpot && (
@@ -710,124 +734,102 @@ export function App() {
         )}
 
         {/* User Account / Login Drawer */}
-        <UserAccountModal
-          isOpen={isAccountOpen}
-          onClose={() => {
-            setIsAccountOpen(false);
-            setAuthNoticeMessage(null);
-          }}
-          currentUser={currentUser}
-          allSpots={spots}
-          noticeMessage={authNoticeMessage}
-          onLoginSuccess={handleLoginSuccess}
-          onLogout={handleLogout}
-          onSelectSpot={flyToSpot}
-          onEditSpot={handleEditSpot}
-          onDeleteSpot={handleDeleteSpot}
-          onStartCreate={() => handleStartCreate()}
-          onOpenCreatorProfile={(u) => setSelectedCreatorUsername(u)}
-          onAccountDeleted={handleAccountDeleted}
-          onOpenHelpReport={() => {
-            setHelpReportSpotId(null);
-            setIsHelpReportOpen(true);
-          }}
-        />
+        {isAccountOpen && (
+          <UserAccountModal
+            isOpen={isAccountOpen}
+            onClose={() => {
+              setIsAccountOpen(false);
+              setAuthNoticeMessage(null);
+            }}
+            currentUser={currentUser}
+            allSpots={spots}
+            noticeMessage={authNoticeMessage}
+            onLoginSuccess={handleLoginSuccess}
+            onLogout={handleLogout}
+            onSelectSpot={flyToSpot}
+            onEditSpot={handleEditSpot}
+            onDeleteSpot={handleDeleteSpot}
+            onStartCreate={() => handleStartCreate()}
+            onOpenCreatorProfile={(u) => setSelectedCreatorUsername(u)}
+            onAccountDeleted={handleAccountDeleted}
+            onOpenHelpReport={() => {
+              setHelpReportSpotId(null);
+              setIsHelpReportOpen(true);
+            }}
+            onOpenPolicy={(tab) => setPolicyModal({ isOpen: true, tab })}
+          />
+        )}
 
         {/* Admin Panel Modal */}
-        <AdminPanelModal
-          isOpen={isAdminOpen}
-          onClose={() => setIsAdminOpen(false)}
-          onRefreshSpots={loadCanvasData}
-          onSelectSpot={flyToSpot}
-        />
+        {isAdminOpen && (
+          <AdminPanelModal
+            isOpen={isAdminOpen}
+            onClose={() => setIsAdminOpen(false)}
+            onRefreshSpots={loadCanvasData}
+            onSelectSpot={flyToSpot}
+          />
+        )}
 
         {/* Friends & Connections Modal */}
-        <FriendsModal
-          isOpen={isFriendsOpen}
-          onClose={() => setIsFriendsOpen(false)}
-          currentUser={currentUser}
-          authToken={authToken}
-          allSpots={spots}
-          onSelectSpot={flyToSpot}
-          onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
-          onRequireLogin={() => setIsAccountOpen(true)}
-          onFollowChange={() => {
-            loadCanvasData();
-          }}
-          onRefreshSpots={loadCanvasData}
-        />
-
-        {/* User Account / Login Drawer */}
-        <UserAccountModal
-          isOpen={isAccountOpen}
-          onClose={() => {
-            setIsAccountOpen(false);
-            setAuthNoticeMessage(null);
-          }}
-          currentUser={currentUser}
-          allSpots={spots}
-          noticeMessage={authNoticeMessage}
-          onLoginSuccess={handleLoginSuccess}
-          onLogout={handleLogout}
-          onSelectSpot={flyToSpot}
-          onEditSpot={handleEditSpot}
-          onDeleteSpot={handleDeleteSpot}
-          onStartCreate={() => handleStartCreate()}
-          onOpenCreatorProfile={(u) => setSelectedCreatorUsername(u)}
-          onAccountDeleted={handleAccountDeleted}
-          onOpenHelpReport={() => {
-            setHelpReportSpotId(null);
-            setIsHelpReportOpen(true);
-          }}
-        />
+        {isFriendsOpen && (
+          <FriendsModal
+            isOpen={isFriendsOpen}
+            onClose={() => setIsFriendsOpen(false)}
+            currentUser={currentUser}
+            authToken={authToken}
+            allSpots={spots}
+            onSelectSpot={flyToSpot}
+            onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
+            onRequireLogin={() => setIsAccountOpen(true)}
+            onFollowChange={() => {
+              loadCanvasData();
+            }}
+            onRefreshSpots={loadCanvasData}
+          />
+        )}
 
         {/* Transparency Policies Modal */}
-        <PolicyModal
-          isOpen={policyModal.isOpen}
-          initialTab={policyModal.tab}
-          onClose={() => setPolicyModal({ isOpen: false, tab: 'terms' })}
-        />
+        {policyModal.isOpen && (
+          <PolicyModal
+            isOpen={policyModal.isOpen}
+            initialTab={policyModal.tab}
+            onClose={() => setPolicyModal({ isOpen: false, tab: 'terms' })}
+          />
+        )}
 
         {/* Pop Stories Full-Screen Vertical Feed Modal */}
-        <PopStoriesModal
-          isOpen={isStoriesOpen}
-          initialSpotId={storiesInitialSpotId}
-          currentUser={currentUser}
-          authToken={authToken}
-          onRequireLogin={() => setIsAccountOpen(true)}
-          onClose={() => {
-            setIsStoriesOpen(false);
-            setStoriesInitialSpotId(null);
-          }}
-          spots={spots}
-          onFlyToSpot={flyToSpot}
-          onSelectSpot={(spot) => setSelectedSpot(spot)}
-          onOpenShareKit={(spot) => setShareKitSpot(spot)}
-          onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
-          onStartCreate={() => handleStartCreate()}
-        />
+        {isStoriesOpen && (
+          <PopStoriesModal
+            isOpen={isStoriesOpen}
+            initialSpotId={storiesInitialSpotId}
+            currentUser={currentUser}
+            authToken={authToken}
+            onRequireLogin={() => setIsAccountOpen(true)}
+            onClose={() => {
+              setIsStoriesOpen(false);
+              setStoriesInitialSpotId(null);
+            }}
+            spots={spots}
+            onFlyToSpot={flyToSpot}
+            onSelectSpot={(spot) => setSelectedSpot(spot)}
+            onOpenShareKit={(spot) => setShareKitSpot(spot)}
+            onOpenCreatorProfile={(username) => setSelectedCreatorUsername(username)}
+            onStartCreate={() => handleStartCreate()}
+          />
+        )}
 
         {/* Help & Issue Report Modal */}
-        <HelpReportModal
-          isOpen={isHelpReportOpen}
-          onClose={() => {
-            setIsHelpReportOpen(false);
-            setHelpReportSpotId(null);
-          }}
-          currentUser={currentUser}
-          initialSpotId={helpReportSpotId}
-        />
-
-        {/* Help & Issue Report Modal */}
-        <HelpReportModal
-          isOpen={isHelpReportOpen}
-          onClose={() => {
-            setIsHelpReportOpen(false);
-            setHelpReportSpotId(null);
-          }}
-          currentUser={currentUser}
-          initialSpotId={helpReportSpotId}
-        />
+        {isHelpReportOpen && (
+          <HelpReportModal
+            isOpen={isHelpReportOpen}
+            onClose={() => {
+              setIsHelpReportOpen(false);
+              setHelpReportSpotId(null);
+            }}
+            currentUser={currentUser}
+            initialSpotId={helpReportSpotId}
+          />
+        )}
       </Suspense>
     </div>
   );

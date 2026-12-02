@@ -48,9 +48,13 @@ export class AudioService {
       return true;
     }
 
-    // 5. M4A / MP4 container: ftyp at offset 4
-    if (buffer.length >= 8 && buffer.slice(4, 8).toString() === 'ftyp') {
-      return true;
+    // 5. M4A / MP4 audio container: ftyp + recognized audio/mp4 brand
+    if (buffer.length >= 12 && buffer.slice(4, 8).toString('ascii') === 'ftyp') {
+      const brand = buffer.slice(8, 12).toString('ascii');
+      if (['M4A ', 'M4B ', 'mp42', 'isom', 'iso2', 'qt  '].includes(brand)) {
+        return true;
+      }
+      return false;
     }
 
     // 6. WAV (RIFF ... WAVE)
@@ -95,9 +99,9 @@ export class AudioService {
       throw new Error(`Audio file size (${Math.round(buffer.length / 1024)} KB) exceeds the strict 500 KB limit.`);
     }
 
-    // Strict Duration Limit: Maximum 15 seconds
-    if (duration > MAX_AUDIO_DURATION_SECONDS) {
-      throw new Error(`Audio duration (${duration.toFixed(1)}s) exceeds the strict 15 seconds limit.`);
+    // Strict Duration Limit: positive finite up to 15.5 seconds
+    if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_AUDIO_DURATION_SECONDS) {
+      throw new Error(`Audio duration (${Number.isFinite(duration) ? duration.toFixed(1) : 'invalid'}s) must be between 0.1s and 15 seconds.`);
     }
 
     // Verify audio magic bytes before writing to disk

@@ -32,8 +32,8 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="fixed top-0 left-0 right-0 z-40 pointer-events-none pt-safe">
       {/* Main Top Nav Bar */}
-      <div className="w-full bg-[#090A0F]/85 backdrop-blur-md border-b border-white/10 pointer-events-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <div className="w-full bg-[#090A0F]/85 backdrop-blur-md border-b border-white/10 pointer-events-auto overflow-x-hidden">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand Logo with Icon & Text */}
           <div
             className="flex items-center cursor-pointer select-none py-1 hover:scale-105 active:scale-95 transition-transform"
@@ -50,7 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             {/* PWA 1-Tap Install Button - Hidden on mobile screens to preserve uncluttered navbar */}
             <div className="hidden md:flex items-center">
               <PWAInstallButton />
@@ -118,10 +118,12 @@ export const Header: React.FC<HeaderProps> = ({
                 {currentUser?.role === 'admin' && (
                   <button
                     onClick={onOpenAdmin}
-                    className="min-h-11 px-3 py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center gap-1.5 justify-center cursor-pointer"
+                    className="w-11 h-11 sm:w-auto sm:min-h-11 sm:px-3 sm:py-1.5 text-xs font-bold rounded-xl bg-yellow-400 text-black hover:bg-yellow-300 transition-colors uppercase tracking-wider flex items-center gap-1.5 justify-center cursor-pointer shrink-0"
+                    title="Admin Control Panel"
+                    aria-label="Admin Control Panel"
                   >
                     <AppIcon name="shield" size={14} />
-                    <span>Admin</span>
+                    <span className="hidden sm:inline">Admin</span>
                   </button>
                 )}
               </>
@@ -129,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({
               /* Guest Visitor: Show clean Sign In button instead of Friends / Bell / My Account */
               <button
                 onClick={onOpenAccount}
-                className="h-10 px-4 rounded-full bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF007F] hover:to-purple-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-pink-500/25 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                className="h-11 px-4 rounded-full bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:from-[#FF007F] hover:to-purple-500 text-white text-xs sm:text-sm font-bold shadow-md shadow-pink-500/25 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
                 title="Sign in or create an account"
                 aria-label="Sign In"
               >

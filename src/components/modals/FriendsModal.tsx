@@ -104,6 +104,11 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       if (networkRes.status === 'fulfilled') {
         setFollowing(networkRes.value.following || []);
         setFollowers(networkRes.value.followers || []);
+        if (Array.isArray(networkRes.value.outgoingRequestedUsernames)) {
+          setOptimisticRequested(
+            new Set(networkRes.value.outgoingRequestedUsernames.map((u: string) => u.toLowerCase()))
+          );
+        }
       }
       if (requestsRes.status === 'fulfilled') {
         setRequests(requestsRes.value.requests || []);
@@ -200,6 +205,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
       return;
     }
     const lowerTarget = targetUsername.toLowerCase();
+    if (actionLoadingId) return;
     setActionLoadingId(targetUsername);
     try {
       const res = await api.followUser(targetUsername, authToken || undefined);
@@ -235,6 +241,20 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         setTimeout(() => setJustFollowedAnimationId(null), 2000);
 
         showToast(`Friend request sent to @${targetUsername}! ⏳`, 'success');
+        fetchNetworkData();
+        window.dispatchEvent(new CustomEvent('spotpop:refresh'));
+      } else {
+        setOptimisticFollowing(prev => {
+          const next = new Set(prev);
+          next.delete(lowerTarget);
+          return next;
+        });
+        setOptimisticRequested(prev => {
+          const next = new Set(prev);
+          next.delete(lowerTarget);
+          return next;
+        });
+        showToast(`Cancelled follow request for @${targetUsername}`, 'success');
         fetchNetworkData();
         window.dispatchEvent(new CustomEvent('spotpop:refresh'));
       }

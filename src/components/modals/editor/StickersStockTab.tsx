@@ -17,6 +17,7 @@ interface StickersStockTabProps {
 export const StickersStockTab: React.FC<StickersStockTabProps> = ({
   currentDraft,
   handleAddSticker,
+  onCustomStickerUpload,
   selectedItemId,
   onUpdateSticker,
   onDeleteSticker,
@@ -52,18 +53,24 @@ export const StickersStockTab: React.FC<StickersStockTabProps> = ({
   return (
     <div className="p-4 rounded-2xl bg-gradient-to-b from-[#141724] to-[#0E101A] border border-white/10 space-y-4 shadow-xl">
       {/* 1. Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-base">💖</span>
           <div>
             <label className="text-xs font-bold text-white block">
-              Stickers & Doodles
+              Stickers &amp; Doodles
             </label>
             <span className="text-[10px] text-slate-400">
-              Tap any sticker to place on your spot · Drag freely & pull to resize
+              Tap any sticker to place on your spot · Drag freely &amp; pull to resize
             </span>
           </div>
         </div>
+        {onCustomStickerUpload && (
+          <label className="px-2.5 py-1.5 rounded-lg bg-pink-500/20 hover:bg-pink-500/35 border border-pink-500/40 text-pink-200 text-[11px] font-bold cursor-pointer shrink-0 transition-colors">
+            <span>+ Custom</span>
+            <input type="file" accept="image/*" onChange={onCustomStickerUpload} className="hidden" />
+          </label>
+        )}
       </div>
 
       {/* 2. Selected Sticker Direct Controls (If a sticker is selected on canvas) */}

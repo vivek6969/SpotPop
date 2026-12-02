@@ -19,8 +19,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   onRefreshSpots,
   onSelectSpot,
 }) => {
-  if (!isOpen) return null;
-
   type AdminTab = 'metrics' | 'users' | 'spots' | 'orders' | 'comments' | 'reports' | 'storage';
   const [activeTab, setActiveTab] = useState<AdminTab>('users');
   const [loading, setLoading] = useState(true);
@@ -83,6 +81,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   // Drawers & Modals
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [resetUserPassword, setResetUserPassword] = useState('');
+
+  useEffect(() => {
+    setResetUserPassword('');
+  }, [editingUser?.id]);
 
   const [showAddSpot, setShowAddSpot] = useState(false);
   const [editingSpot, setEditingSpot] = useState<Spot | null>(null);
@@ -325,10 +328,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         websiteUrl: editingUser.websiteUrl,
         isPrivate: editingUser.isPrivate,
         avatarUrl: editingUser.avatarUrl,
-        password: editingUser.passwordHash ? editingUser.passwordHash : undefined,
+        password: resetUserPassword.trim() ? resetUserPassword : undefined,
       });
       showToast(`User @${editingUser.username} updated!`);
       setEditingUser(null);
+      setResetUserPassword('');
       await loadData();
     } catch (err: any) {
       showToast(`Error updating user: ${err.message}`);
@@ -635,6 +639,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       .filter((o) => o.status === 'paid')
       .reduce((sum, o) => sum + (o.amountINR || 0), 0);
   }, [orders]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md">
@@ -1279,6 +1285,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
               {/* Orders Table */}
               <div className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden">
+                <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-black/50 text-slate-400 uppercase text-[10px] font-bold border-b border-white/10">
                     <tr>
@@ -1359,6 +1366,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}
@@ -1385,6 +1393,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </div>
 
               <div className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden">
+                <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-black/50 text-slate-400 uppercase text-[10px] font-bold border-b border-white/10">
                     <tr>
@@ -1436,6 +1445,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}
@@ -1496,6 +1506,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
               {/* Reports & Issues Table */}
               <div className="rounded-2xl bg-white/5 border border-white/10 overflow-hidden shadow-xl">
+                <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-black/50 text-slate-400 uppercase text-[10px] font-bold border-b border-white/10">
                     <tr>
@@ -1639,9 +1650,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     <button
                                       type="button"
                                       onClick={async () => {
-                                        await api.resolveReport(rep.id, 'resolve');
-                                        showToast('Ticket marked as resolved.');
-                                        loadData();
+                                        try {
+                                          await api.resolveReport(rep.id, 'resolve');
+                                          showToast('Ticket marked as resolved.');
+                                          loadData();
+                                        } catch (err: any) {
+                                          showToast(`Resolve failed: ${err?.message || 'Unknown error'}`);
+                                        }
                                       }}
                                       className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
                                       title="Mark ticket as resolved"
@@ -1655,10 +1670,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       <button
                                         type="button"
                                         onClick={async () => {
-                                          await api.resolveReport(rep.id, 'hide_spot');
-                                          showToast('Offending spot hidden & report resolved.');
-                                          loadData();
-                                          onRefreshSpots();
+                                          try {
+                                            await api.resolveReport(rep.id, 'hide_spot');
+                                            showToast('Offending spot hidden & report resolved.');
+                                            loadData();
+                                            onRefreshSpots();
+                                          } catch (err: any) {
+                                            showToast(`Action failed: ${err?.message || 'Unknown error'}`);
+                                          }
                                         }}
                                         className="px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition-colors cursor-pointer shadow-sm active:scale-95"
                                         title="Hide offending spot from canvas"
@@ -1671,9 +1690,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     <button
                                       type="button"
                                       onClick={async () => {
-                                        await api.resolveReport(rep.id, 'dismiss');
-                                        showToast('Report ticket dismissed.');
-                                        loadData();
+                                        try {
+                                          await api.resolveReport(rep.id, 'dismiss');
+                                          showToast('Report ticket dismissed.');
+                                          loadData();
+                                        } catch (err: any) {
+                                          showToast(`Dismiss failed: ${err?.message || 'Unknown error'}`);
+                                        }
                                       }}
                                       className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-xs transition-colors cursor-pointer active:scale-95"
                                       title="Dismiss without changes"
@@ -1701,6 +1724,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}
@@ -1762,6 +1786,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
 
                 <div className="rounded-xl bg-black/40 border border-white/10 overflow-hidden">
+                  <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-slate-300">
                     <thead className="bg-white/5 text-slate-400 uppercase text-[10px] font-bold border-b border-white/10">
                       <tr>
@@ -1797,6 +1822,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2032,8 +2058,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <input
                     type="password"
                     placeholder="Enter new password to overwrite..."
-                    value={editingUser.passwordHash || ''}
-                    onChange={(e) => setEditingUser({ ...editingUser, passwordHash: e.target.value })}
+                    value={resetUserPassword}
+                    onChange={(e) => setResetUserPassword(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-white focus:outline-hidden focus:border-pink-500"
                   />
                 </div>

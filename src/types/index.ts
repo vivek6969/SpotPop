@@ -296,6 +296,7 @@ export interface SpotContent {
   drawingOpacity?: number;
   frameStyle: FrameStyle;
   badge?: string;
+  isPermanentCenter?: boolean;
   title?: string;
   description?: string;
   location?: string;
@@ -332,6 +333,7 @@ export interface Spot {
   status: 'published' | 'hidden' | 'unlisted';
   visibility?: 'public' | 'friends_only' | 'private';
   isLocked?: boolean;
+  isPermanentCenter?: boolean;
   moderationStatus: 'approved' | 'flagged' | 'under_review' | 'removed';
   viewsCount: number;
   sharesCount: number;

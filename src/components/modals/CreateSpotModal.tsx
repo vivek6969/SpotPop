@@ -18,6 +18,7 @@ import { FramesTab } from './editor/FramesTab';
 import { ThemesTab } from './editor/ThemesTab';
 import { AudioStudioTab } from './editor/AudioStudioTab';
 import { AudienceTab } from './editor/AudienceTab';
+import { LayersStudioTab } from './editor/LayersStudioTab';
 import { BrushStyle, PlanDraft } from './editor/types';
 import {
   FILTER_PRESETS,
@@ -257,7 +258,11 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         curveRadius: editSpot.content?.curveRadius,
         textStroke: editSpot.content?.textStroke,
         textGlow: editSpot.content?.textGlow,
+        text3D: editSpot.content?.text3D,
+        textGradient: editSpot.content?.textGradient,
         letterSpacing: editSpot.content?.letterSpacing || 0,
+        lineHeight: editSpot.content?.lineHeight,
+        badgeColor: editSpot.content?.badgeColor,
         allowComments: editSpot.allowComments ?? true,
         visibility: editSpot.visibility || 'public',
         title: editSpot.title || editSpot.content?.title || '',
@@ -282,6 +287,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       } else {
         setMiniDraft(draft);
       }
+      setActiveEditorTab(editSpot.tier === 'mini_pop' ? 'text' : 'photo');
     } else {
       // CRITICAL FIX: Always reset drafts to defaults when opening for NEW spot creation.
       // Without this, stale state from a previous edit session bleeds into the new creation,
@@ -295,7 +301,17 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         ...DEFAULT_MINI_DRAFT,
         creatorName: currentUser?.username || currentUser?.displayName || '',
       });
+      setActiveEditorTab(initialTier === 'mini_pop' ? 'text' : 'photo');
     }
+    setMiniUndoHistory([]);
+    setMiniRedoHistory([]);
+    setBigUndoHistory([]);
+    setBigRedoHistory([]);
+    pendingHistoryDraftRef.current = null;
+    setSelectedItemId(null);
+    setIsDrawingMode(false);
+    setStep('editor');
+    setErrorMessage(null);
   }, [editSpot, initialTier, isOpen, currentUser?.username]);
 
   // Active Draft based on tier
@@ -333,9 +349,20 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
   };
 
   const updateDraft = (updates: Partial<PlanDraft>, immediateHistory = false) => {
+    const normalizedUpdates: Partial<PlanDraft> = { ...updates };
+    if (
+      normalizedUpdates.backgroundColor &&
+      normalizedUpdates.backgroundColor !== 'transparent' &&
+      currentDraft.shape === 'transparent' &&
+      !normalizedUpdates.shape
+    ) {
+      normalizedUpdates.shape = tier === 'big_pop' ? 'frameless' : 'sticky';
+    }
+
     // Record history snapshot before applying updates
     if (immediateHistory) {
       saveHistorySnapshot(currentDraft);
+      lastHistorySnapshotRef.current = Date.now();
     } else {
       const now = Date.now();
       if (!pendingHistoryDraftRef.current) {
@@ -349,9 +376,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
     }
 
     if (tier === 'big_pop') {
-      setBigDraft((prev) => ({ ...prev, ...updates }));
+      setBigDraft((prev) => ({ ...prev, ...normalizedUpdates }));
     } else {
-      setMiniDraft((prev) => ({ ...prev, ...updates }));
+      setMiniDraft((prev) => ({ ...prev, ...normalizedUpdates }));
     }
   };
 
@@ -389,8 +416,8 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
   // Active Tool Tab in Editor
   const [activeEditorTab, setActiveEditorTab] = useState<
-    'photo' | 'adjust' | 'retouch' | 'text' | 'stickers' | 'draw' | 'frames' | 'themes' | 'audio' | 'audience'
-  >('photo');
+    'photo' | 'adjust' | 'retouch' | 'text' | 'stickers' | 'layers' | 'draw' | 'frames' | 'themes' | 'audio' | 'audience'
+  >(initialTier === 'mini_pop' ? 'text' : 'photo');
   const [selectedBgCategory, setSelectedBgCategory] = useState<'all' | 'halloween' | 'christmas' | 'love' | 'retro' | 'classic'>('all');
   const [selectedFontCategory, setSelectedFontCategory] = useState<string>('All');
 
@@ -639,9 +666,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
 
     // Auto-focus the corresponding Picsart tool tab when user taps an element:
     if (id === 'photo') {
-      setActiveEditorTab('photo');
+      setActiveEditorTab(tier === 'big_pop' ? 'photo' : 'text');
       setIsDrawingMode(false);
-    } else if (id === 'audio') {
+    } else if (id === 'audio' && tier === 'big_pop') {
       setActiveEditorTab('audio');
       setIsDrawingMode(false);
     } else if (id === 'headline' || id === 'subtext' || id === 'author') {
@@ -649,6 +676,9 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       setIsDrawingMode(false);
     } else if (id === 'background') {
       setActiveEditorTab('themes');
+      setIsDrawingMode(false);
+    } else if (id.startsWith('layer_')) {
+      setActiveEditorTab('layers');
       setIsDrawingMode(false);
     } else {
       setActiveEditorTab('stickers');
@@ -752,19 +782,30 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
   };
 
   const handleSelectItemWithMobileSheet = (id: string | null) => {
+    if (!isMobile) {
+      handleSelectItem(id);
+      return;
+    }
     setSelectedItemId(id);
     if (!id) return;
-    if (isMobile) {
-      if (id === 'headline' || id === 'subtext') {
-        setMobileActiveSheet('text');
-        setActiveEditorTab('text');
-      } else if (id === 'photo') {
-        setMobileActiveSheet('adjust');
-        setActiveEditorTab('adjust');
-      } else if (id === 'background') {
-        setMobileActiveSheet('themes');
-        setActiveEditorTab('themes');
-      }
+    if (id === 'headline' || id === 'subtext' || id === 'author') {
+      setMobileActiveSheet('text');
+      setActiveEditorTab('text');
+    } else if (id === 'photo') {
+      setMobileActiveSheet(tier === 'big_pop' ? 'adjust' : 'text');
+      setActiveEditorTab(tier === 'big_pop' ? 'adjust' : 'text');
+    } else if (id === 'audio' && tier === 'big_pop') {
+      setMobileActiveSheet('audio');
+      setActiveEditorTab('audio');
+    } else if (id === 'background') {
+      setMobileActiveSheet('themes');
+      setActiveEditorTab('themes');
+    } else if (id.startsWith('layer_')) {
+      setMobileActiveSheet('layers');
+      setActiveEditorTab('layers');
+    } else {
+      setMobileActiveSheet('stickers');
+      setActiveEditorTab('stickers');
     }
   };
 
@@ -1154,7 +1195,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
     const hasLayers = Boolean(currentDraft.layers && currentDraft.layers.length > 0);
     const hasHeadline = Boolean(currentDraft.headline && currentDraft.headline.trim());
     const hasSubtext = Boolean(currentDraft.secondaryText && currentDraft.secondaryText.trim());
-    const hasAudio = Boolean(currentDraft.audioDraft || editSpot?.content?.audio);
+    const hasAudio = Boolean(currentDraft.audioDraft);
 
     if (!hasPhoto && !hasDrawing && !hasStickers && !hasLayers && !hasHeadline && !hasSubtext && !hasAudio) {
       setErrorMessage('Please add some content (a photo, message, drawing, sticker, or voice note) to your spot!');
@@ -1177,13 +1218,18 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       const resolvedDesc = rawDesc ? softenVulgarText(rawDesc) : undefined;
 
       const isPioneerAuthor = editSpot?.content?.author?.toLowerCase().includes('spot pioneer');
-      const resolvedAuthor = editSpot?.content?.author && !isPioneerAuthor ? editSpot.content.author : '';
+      const resolvedAuthor =
+        currentDraft.creatorName?.trim() ||
+        (editSpot?.content?.author && !isPioneerAuthor ? editSpot.content.author : '');
       // Ensure image is converted to optimized object storage asset before submitting
       let finalImageUrl = currentDraft.imageUrl;
       if (finalImageUrl && finalImageUrl.startsWith('data:image')) {
         try {
           const isGif = finalImageUrl.startsWith('data:image/gif');
-          const uploadRes = await api.uploadImage(finalImageUrl, isGif ? 'artwork.gif' : 'photo.jpg');
+          const isWebp = finalImageUrl.startsWith('data:image/webp');
+          const isPng = finalImageUrl.startsWith('data:image/png');
+          const uploadName = isGif ? 'artwork.gif' : isWebp ? 'photo.webp' : isPng ? 'photo.png' : 'photo.jpg';
+          const uploadRes = await api.uploadImage(finalImageUrl, uploadName);
           if (uploadRes?.imageUrl) {
             finalImageUrl = uploadRes.imageUrl;
           }
@@ -1193,8 +1239,17 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         }
       }
 
-      // Convert and upload audio object only after user confirms and saves (Big Pop only)
-      let finalAudio: SpotAudio | undefined = editSpot?.content?.audio || undefined;
+      // Respect user audio deletion in Edit Mode (only keep if audioDraft exists)
+      let finalAudio: SpotAudio | undefined = currentDraft.audioDraft
+        ? {
+          url: currentDraft.audioDraft.previewUrl,
+          duration: currentDraft.audioDraft.duration,
+          type: currentDraft.audioDraft.type,
+          mimeType: currentDraft.audioDraft.mimeType,
+          size: currentDraft.audioDraft.size || 0,
+          storageKey: (currentDraft.audioDraft as any).storageKey || '',
+        }
+        : undefined;
       const audioBlob = currentDraft.audioDraft?.blob;
       if (tier === 'big_pop' && currentDraft.audioDraft && audioBlob) {
         try {
@@ -1289,7 +1344,11 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
           curveRadius: currentDraft.curveRadius,
           textStroke: currentDraft.textStroke,
           textGlow: currentDraft.textGlow,
+          text3D: currentDraft.text3D,
+          textGradient: currentDraft.textGradient,
           letterSpacing: currentDraft.letterSpacing,
+          lineHeight: currentDraft.lineHeight,
+          badgeColor: currentDraft.badgeColor,
           audio: finalAudio,
         },
       };
@@ -1314,6 +1373,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
               ...(draftSpot.content as SpotContent),
               imageUrl: finalImageUrl || undefined,
               removeImage: !finalImageUrl,
+              audio: (finalAudio === undefined && editSpot.content?.audio ? null : finalAudio) as any,
             },
           },
           authToken || undefined
@@ -1342,12 +1402,63 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         token: authToken || undefined,
       });
 
-      const verifyRes = await api.verifyPayment({
-        orderId: orderRes.order.id,
-        razorpayOrderId: orderRes.order.razorpayOrderId || `rzp_order_${Date.now()}`,
-        razorpayPaymentId: `pay_${Date.now()}_demo`,
-        razorpaySignature: 'dev_mock_signature_verified',
-      });
+      const useLiveRazorpay =
+        typeof (window as any).Razorpay === 'function' &&
+        orderRes.razorpayConfig?.keyId &&
+        !String(orderRes.razorpayConfig.keyId).includes('SpotPopTest');
+
+      let paymentPayload: {
+        orderId: string;
+        razorpayOrderId: string;
+        razorpayPaymentId: string;
+        razorpaySignature: string;
+      };
+
+      if (useLiveRazorpay) {
+        const rzpResp = await new Promise<{
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }>((resolve, reject) => {
+          const rzp = new (window as any).Razorpay({
+            key: orderRes.razorpayConfig.keyId,
+            amount: orderRes.razorpayConfig.amountPaise,
+            currency: orderRes.razorpayConfig.currency || 'INR',
+            name: orderRes.razorpayConfig.name || 'SPOTPOP',
+            description: orderRes.razorpayConfig.description || 'Claim Spot on SpotPop',
+            order_id: orderRes.razorpayConfig.razorpayOrderId,
+            prefill: {
+              name: currentUser?.displayName || resolvedCreator,
+              email: currentUser?.email || undefined,
+            },
+            theme: { color: '#FF2E93' },
+            handler: (resp: any) => resolve(resp),
+            modal: {
+              ondismiss: () => reject(new Error('Payment checkout was cancelled.')),
+            },
+          });
+          rzp.on('payment.failed', (failResp: any) => {
+            reject(new Error(failResp?.error?.description || 'Payment failed. Please try again.'));
+          });
+          rzp.open();
+        });
+
+        paymentPayload = {
+          orderId: orderRes.order.id,
+          razorpayOrderId: rzpResp.razorpay_order_id,
+          razorpayPaymentId: rzpResp.razorpay_payment_id,
+          razorpaySignature: rzpResp.razorpay_signature,
+        };
+      } else {
+        paymentPayload = {
+          orderId: orderRes.order.id,
+          razorpayOrderId: orderRes.order.razorpayOrderId || `rzp_order_${Date.now()}`,
+          razorpayPaymentId: `pay_${Date.now()}_demo`,
+          razorpaySignature: 'dev_mock_signature_verified',
+        };
+      }
+
+      const verifyRes = await api.verifyPayment(paymentPayload);
 
       if (verifyRes.success && verifyRes.spot) {
         confetti({
@@ -1392,6 +1503,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
       : []),
     { id: 'text', label: 'Text', icon: 'text' as AppIconName },
     { id: 'stickers', label: 'Stickers', icon: 'sticker' as AppIconName },
+    { id: 'layers', label: 'Layers', icon: 'layers' as AppIconName },
     { id: 'draw', label: 'Draw', icon: 'draw' as AppIconName },
     { id: 'frames', label: 'Frames', icon: 'square' as AppIconName },
     { id: 'themes', label: 'Background', icon: 'palette' as AppIconName },
@@ -1484,6 +1596,26 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
             selectedItemId={selectedItemId}
             onUpdateSticker={handleUpdateSticker}
             onDeleteSticker={handleDeleteSticker}
+          />
+        );
+      case 'layers':
+        return (
+          <LayersStudioTab
+            currentDraft={currentDraft}
+            updateDraft={updateDraft}
+            selectedItemId={selectedItemId}
+            setSelectedItemId={setSelectedItemId}
+            handleAddImageLayer={handleAddImageLayer}
+            handleAddTextLayer={handleAddTextLayer}
+            handleAddShapeLayer={handleAddShapeLayer}
+            handleUpdateLayer={handleUpdateLayer}
+            handleDeleteLayer={handleDeleteLayer}
+            handleDuplicateLayer={handleDuplicateLayer}
+            handleReorderLayer={handleReorderLayer}
+            handleBringToFront={handleBringToFront}
+            handleSendToBack={handleSendToBack}
+            handleMergeLayers={handleMergeLayers}
+            onCustomStickerUpload={handleCustomStickerUpload}
           />
         );
       case 'draw':
@@ -1612,6 +1744,8 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         text3D: currentDraft.text3D,
         textGradient: currentDraft.textGradient,
         letterSpacing: currentDraft.letterSpacing,
+        lineHeight: currentDraft.lineHeight,
+        badgeColor: currentDraft.badgeColor,
         audio: currentDraft.audioDraft
           ? {
             url: currentDraft.audioDraft.previewUrl,
@@ -1621,7 +1755,7 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
             size: currentDraft.audioDraft.size || 0,
             storageKey: (currentDraft.audioDraft as any).storageKey || '',
           }
-          : editSpot?.content?.audio,
+          : undefined,
       }}
       creatorName={currentDraft.creatorName}
       interactive={!isDrawingMode}
@@ -2160,6 +2294,22 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
                   >
                     <AppIcon name="sticker" size={14} />
                     <span>Stickers</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-active={activeEditorTab === 'layers' && !isDrawingMode}
+                    onClick={() => {
+                      setActiveEditorTab('layers');
+                      setIsDrawingMode(false);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${activeEditorTab === 'layers' && !isDrawingMode
+                      ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-white'
+                      }`}
+                  >
+                    <AppIcon name="layers" size={14} />
+                    <span>Layers</span>
                   </button>
 
                   <button

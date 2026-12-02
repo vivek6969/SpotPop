@@ -115,12 +115,18 @@ export function getPhotoFilterStyle(adj?: PhotoAdjustments): { filter: string; t
   // Retouch & Beautify additions
   const glowDrop = adj.faceGlow ? `drop-shadow(0 0 ${adj.faceGlow * 0.15}px rgba(255,220,180,0.6))` : '';
   const teethFilter = adj.teethWhitening ? `brightness(${1 + adj.teethWhitening * 0.003}) saturate(${1 - adj.teethWhitening * 0.002})` : '';
+  const skinBlurAmount = ((adj.retouchSmooth || 0) * 0.01 + (adj.blemishRemoval || 0) * 0.008);
+  const skinBlur = skinBlurAmount > 0 ? `blur(${Math.min(2, skinBlurAmount).toFixed(2)}px)` : '';
+  const hairTintFilter =
+    adj.hairTint && adj.hairTint !== 'none'
+      ? `hue-rotate(${adj.hairTint === 'rose' ? -25 : adj.hairTint === 'blonde' ? 28 : adj.hairTint === 'ash' ? 180 : 120}deg) saturate(1.22)`
+      : '';
 
   // HSL Color Channel shifts
   const hslTotalHueShift = ((adj.hslRed || 0) * 0.15) + ((adj.hslGreen || 0) * 0.1) + ((adj.hslBlue || 0) * 0.15);
   const hslTotalSatShift = 1 + (((adj.hslRed || 0) + (adj.hslBlue || 0) + (adj.hslYellow || 0)) / 300);
 
-  // Sharpen effect via SVG / contrast unsharp
+  // Sharpen
   const sharpenFilter = adj.sharpen ? `contrast(${1 + (adj.sharpen / 100) * 0.35})` : '';
 
   // Highlights & Shadows
@@ -136,14 +142,17 @@ export function getPhotoFilterStyle(adj?: PhotoAdjustments): { filter: string; t
     customFilter,
     glowDrop,
     teethFilter,
+    skinBlur,
+    hairTintFilter,
     sharpenFilter,
     highlightsFilter,
     shadowsFilter,
   ].filter(Boolean).join(' ');
 
-  // Transforms: Flips, Rotation, Skew
-  const scaleX = adj.flipH ? -1 : 1;
-  const scaleY = adj.flipV ? -1 : 1;
+  // Transforms: Flips, Rotation, Skew, Reshape
+  const reshapeRatio = adj.reshapeAmount ? adj.reshapeAmount * 0.0015 : 0;
+  const scaleX = (adj.flipH ? -1 : 1) * (1 - reshapeRatio);
+  const scaleY = (adj.flipV ? -1 : 1) * (1 + reshapeRatio * 0.6);
   const rot = adj.rotationAngle || 0;
   const skewX = adj.perspectiveSkewX || 0;
   const skewY = adj.perspectiveSkewY || 0;

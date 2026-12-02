@@ -82,7 +82,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <button
             type="button"
             onClick={handleHome}
-            className={`flex flex-col items-center justify-center w-10 h-10 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
+            className={`flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
               activeTab === 'home'
                 ? 'text-white scale-105'
                 : 'text-slate-400 hover:text-white active:scale-90'
@@ -98,7 +98,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <button
             type="button"
             onClick={handleStories}
-            className={`flex flex-col items-center justify-center w-10 h-10 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
+            className={`flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
               activeTab === 'stories' || (activeTab as string) === 'reels'
                 ? 'text-[#FF2E93] scale-105'
                 : 'text-slate-400 hover:text-white active:scale-90'
@@ -114,7 +114,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <button
             type="button"
             onClick={handleCreate}
-            className="group relative flex items-center justify-center w-10 h-10 sm:w-12 sm:h-11 cursor-pointer transition-transform active:scale-90"
+            className="group relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-11 cursor-pointer transition-transform active:scale-90"
             title="Add Your Spot"
             aria-label="Create Pop"
           >
@@ -128,7 +128,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={handleFriends}
-              className={`relative flex flex-col items-center justify-center w-10 h-10 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
+              className={`relative flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
                 activeTab === 'friends'
                   ? 'text-[#00F0FF] scale-105'
                   : 'text-slate-400 hover:text-white active:scale-90'
@@ -152,7 +152,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <button
             type="button"
             onClick={handleSearch}
-            className={`flex flex-col items-center justify-center w-10 h-10 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
+            className={`flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
               activeTab === 'search'
                 ? 'text-white scale-105'
                 : 'text-slate-400 hover:text-white active:scale-90'
@@ -169,7 +169,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <button
               type="button"
               onClick={handleProfile}
-              className={`flex flex-col items-center justify-center w-10 h-10 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
+              className={`flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-11 rounded-full transition-all cursor-pointer ${
                 activeTab === 'profile'
                   ? 'text-white scale-105'
                   : 'text-slate-400 hover:text-white active:scale-90'

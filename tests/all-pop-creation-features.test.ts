@@ -395,11 +395,21 @@ describe('All Pop Creation Features & Studio Suite', () => {
   it('5. Audio Upload Endpoint: accepts audio <= 15s / 500 KB and rejects audio > 15s', async () => {
     await checkServer();
 
+    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'user1' }),
+    });
+    const { token } = await loginRes.json();
+
     // Valid small audio (1-second mock sound base64)
     const validAudioBase64 = 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAA+166666';
     const uploadRes = await fetch(`${BASE_URL}/upload-audio`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify({
         audioBase64: validAudioBase64,
         duration: 12.0,
@@ -415,7 +425,10 @@ describe('All Pop Creation Features & Studio Suite', () => {
     // Invalid audio exceeding 15 seconds limit
     const rejectRes = await fetch(`${BASE_URL}/upload-audio`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify({
         audioBase64: validAudioBase64,
         duration: 16.5, // Exceeds 15.0s maximum limit
@@ -431,11 +444,21 @@ describe('All Pop Creation Features & Studio Suite', () => {
   it('6. Image Upload Pipeline: optimizes and converts image to WebP preview', async () => {
     await checkServer();
 
+    const loginRes = await fetch(`${BASE_URL}/auth/instant-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'user1' }),
+    });
+    const { token } = await loginRes.json();
+
     // Valid 1x1 transparent png data url
     const validPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const uploadRes = await fetch(`${BASE_URL}/upload`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify({
         imageBase64: validPng,
         filename: 'sample_artwork.png',

@@ -45,8 +45,6 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   onClaimNearby,
   onSearchTag,
 }) => {
-  if (!spot) return null;
-
   const [showReportForm, setShowReportForm] = useState(false);
   const [reportReason, setReportReason] = useState('inappropriate');
   const [reportDetails, setReportDetails] = useState('');
@@ -128,7 +126,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     }
   };
 
-  const publicUrl = `${window.location.origin}?spot=${spot.slug || spot.id}`;
+  const publicUrl = spot ? `${window.location.origin}?spot=${spot.slug || spot.id}` : window.location.origin;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(publicUrl);
@@ -155,7 +153,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     const curU = norm(cur.username);
     const curD = norm(cur.displayName);
     const curId = norm(cur.id);
-    const spotOwner = norm(spot.ownerId);
+    const spotOwner = norm(spot?.ownerId);
 
     return Boolean(
       cleanTarget === curU ||
@@ -168,6 +166,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   };
 
   const isCreatorSelf = Boolean(
+    spot &&
     currentUser && (
       currentUser.role === 'admin' ||
       spot.ownerId === currentUser.id ||
@@ -178,6 +177,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   );
 
   const isOwner = Boolean(
+    spot &&
     currentUser && (
       currentUser.role === 'admin' ||
       spot.ownerId === currentUser.id ||
@@ -199,19 +199,19 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     try {
       const saved = localStorage.getItem('spotpop_followed_creators');
       const set = saved ? new Set(JSON.parse(saved)) : new Set();
-      return set.has(spot.creatorName);
+      return Boolean(spot?.creatorName && set.has(spot.creatorName));
     } catch {
       return false;
     }
   });
   const [isRequested, setIsRequested] = useState(false);
   const [loadingFollowUsernames, setLoadingFollowUsernames] = useState<Set<string>>(new Set());
-  const isFollowingLoading = loadingFollowUsernames.has(spot.creatorName);
+  const isFollowingLoading = Boolean(spot?.creatorName && loadingFollowUsernames.has(spot.creatorName));
   const [unlockedLocally, setUnlockedLocally] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    if (!currentUser || !spot.creatorName || isOwner) {
+    if (!currentUser || !spot?.creatorName || isOwner) {
       setIsFollowing(false);
       setIsRequested(false);
       setUnlockedLocally(false);
@@ -247,11 +247,12 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [spot.creatorName, spot.id, currentUser?.id, isOwner]);
+  }, [spot?.creatorName, spot?.id, currentUser?.id, isOwner]);
 
-  const isSpotLocked = Boolean(spot.isLocked && !isOwner && !unlockedLocally);
+  const isSpotLocked = Boolean(spot?.isLocked && !isOwner && !unlockedLocally);
 
   const handleToggleFollowUser = async (targetUsername: string) => {
+    if (!spot) return;
     if (!currentUser) {
       onRequireLogin?.();
       return;
@@ -324,6 +325,7 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   };
 
   const handleFollowToUnlock = async () => {
+    if (!spot) return;
     if (!currentUser) {
       onRequireLogin?.();
       return;
@@ -355,16 +357,18 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
     }
   };
 
-  const [isLiked, setIsLiked] = useState<boolean>(() => checkUserHasLiked(currentUser, spot));
-  const [likeCount, setLikeCount] = useState<number>(spot.likesCount || spot.sharesCount || 0);
+  const [isLiked, setIsLiked] = useState<boolean>(() => (spot ? checkUserHasLiked(currentUser, spot) : false));
+  const [likeCount, setLikeCount] = useState<number>(spot?.likesCount || 0);
 
   // Instantly re-evaluate like state when user changes or spot changes
   useEffect(() => {
+    if (!spot) return;
     setIsLiked(checkUserHasLiked(currentUser, spot));
-    setLikeCount(spot.likesCount || spot.sharesCount || 0);
-  }, [currentUser?.id, currentUser?.username, spot.id, spot.likesCount, spot.likedUserIds]);
+    setLikeCount(spot.likesCount || 0);
+  }, [currentUser?.id, currentUser?.username, spot?.id, spot?.likesCount, spot?.likedUserIds]);
 
   const handleToggleLike = async () => {
+    if (!spot) return;
     if (!currentUser) {
       onRequireLogin?.();
       return;
@@ -418,10 +422,24 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   };
 
   // Social Interactions: Pop React Emojis
-  const [reactions, setReactions] = useState<Record<string, number>>(spot.reactions || {});
+  const [reactions, setReactions] = useState<Record<string, number>>(spot?.reactions || {});
   const [floatingEmojis, setFloatingEmojis] = useState<{ id: string; emoji: string; x: number; y: number }[]>([]);
 
+  useEffect(() => {
+    setReactions(spot?.reactions || {});
+    setShowReportForm(false);
+    setReportStatus('idle');
+    setReportDetails('');
+    setIsCommentsOpen(false);
+    setReplyingTo(null);
+  }, [spot?.id]);
+
   const handleEmojiReaction = async (emoji: string) => {
+    if (!spot) return;
+    if (!currentUser) {
+      onRequireLogin?.();
+      return;
+    }
     const id = `${Date.now()}_${Math.random()}`;
     const x = window.innerWidth / 2 + (Math.random() * 80 - 40);
     const y = window.innerHeight * 0.6;
@@ -440,8 +458,8 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
       if (res) {
         setReactions(res);
       }
-    } catch (e) {
-      console.warn('Reaction error:', e);
+    } catch (e: any) {
+      showToast(e?.message || 'Could not send reaction', 'error');
     }
   };
 
@@ -487,14 +505,17 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   };
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  const [commentCount, setCommentCount] = useState<number>(spot.commentsCount || 0);
+  const [commentCount, setCommentCount] = useState<number>(spot?.commentsCount || 0);
 
   const loadComments = async () => {
+    if (!spot?.id) return;
     setCommentsLoading(true);
     try {
       const res = await api.getComments(spot.id);
-      setCommentsList(res || []);
-      setCommentCount((res || []).length);
+      const list = res || [];
+      setCommentsList(list);
+      const totalWithReplies = list.reduce((sum, c) => sum + 1 + (c.replies?.length || 0), 0);
+      setCommentCount(totalWithReplies);
     } catch (err) {
       console.warn('Failed to load comments:', err);
     } finally {
@@ -503,11 +524,22 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
   };
 
   useEffect(() => {
-    loadComments();
-  }, [spot.id]);
+    if (spot?.id) {
+      loadComments();
+    } else {
+      setCommentsList([]);
+      setCommentCount(0);
+    }
+  }, [spot?.id]);
+
+  if (!spot) return null;
 
   const handlePostComment = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (!currentUser) {
+      onRequireLogin?.();
+      return;
+    }
     if (!commentInput.trim() || isSubmittingComment) return;
     setIsSubmittingComment(true);
     try {
@@ -545,8 +577,8 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
         }
         window.dispatchEvent(new CustomEvent('spotpop:refresh'));
       }
-    } catch (err) {
-      console.warn('Failed to post comment:', err);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to post comment', 'error');
     } finally {
       setIsSubmittingComment(false);
     }
@@ -829,97 +861,6 @@ export const SpotDetailModal: React.FC<SpotDetailModalProps> = ({
               creatorName={spot.creatorName}
             />
           )}
-
-          {/* Creator Account Card & Social Follow Connection */}
-          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-white/[0.08] to-white/[0.03] border border-white/10 flex items-center justify-between gap-3 text-left shadow-lg">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenCreatorProfile) {
-                    onClose();
-                    onOpenCreatorProfile(spot.creatorName);
-                  }
-                }}
-                className="w-10 h-10 rounded-full p-0.5 bg-gradient-to-tr from-[#FF2E93] via-purple-500 to-cyan-400 shrink-0 hover:scale-105 transition-transform cursor-pointer"
-                title={`View @${spot.creatorName}'s profile`}
-              >
-                <div className="w-full h-full rounded-full bg-[#12141F] flex items-center justify-center text-white text-sm font-black">
-                  {spot.creatorName?.[0]?.toUpperCase() || 'U'}
-                </div>
-              </button>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onOpenCreatorProfile) {
-                        onClose();
-                        onOpenCreatorProfile(spot.creatorName);
-                      }
-                    }}
-                    className="text-xs font-bold text-white hover:text-[#FF2E93] truncate transition-colors flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>{spot.creatorName}</span>
-                    <span className="text-[10px] text-slate-400">↗</span>
-                  </button>
-                  {isOwner && (
-                    <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-pink-500/20 text-pink-300 font-bold">
-                      Author
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-slate-400 truncate">
-                  @{spot.creatorName.toLowerCase().replace(/[^a-z0-9_.]/g, '')} · Pop Creator
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenCreatorProfile) {
-                    onClose();
-                    onOpenCreatorProfile(spot.creatorName);
-                  }
-                }}
-                className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1 border border-white/10"
-                title={`View @${spot.creatorName}'s profile`}
-              >
-                <span>Profile</span>
-                <span className="text-[10px] text-slate-400">↗</span>
-              </button>
-
-              {!isCreatorSelf && (
-                <button
-                  type="button"
-                  onClick={() => handleToggleFollowUser(spot.creatorName)}
-                  disabled={loadingFollowUsernames.has(spot.creatorName)}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${isFollowing
-                    ? 'bg-white/10 hover:bg-rose-500/20 text-slate-300 hover:text-rose-400 border border-white/15 hover:border-rose-500/40 group'
-                    : isRequested
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-rose-500/20 hover:text-rose-400'
-                      : 'bg-gradient-to-r from-[#FF2E93] to-purple-600 hover:brightness-110 text-white shadow-md shadow-pink-500/20 active:scale-95'
-                    }`}
-                  title={isFollowing ? 'Click to unfollow' : isRequested ? 'Request pending' : `Follow @${spot.creatorName}`}
-                >
-                  {loadingFollowUsernames.has(spot.creatorName) ? (
-                    <span className="animate-pulse">...</span>
-                  ) : isFollowing ? (
-                    <>
-                      <span className="group-hover:hidden">Following ⌵</span>
-                      <span className="hidden group-hover:inline text-rose-400">Unfollow</span>
-                    </>
-                  ) : isRequested ? (
-                    <span>Requested</span>
-                  ) : (
-                    <span>+ Follow</span>
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
 
           {/* Metadata Card: Title, Location, Story & Hashtags */}
           {((spot.title || spot.content?.title) || (spot.location || spot.content?.location) || (spot.description || spot.content?.description) || (spot.tags && spot.tags.length > 0) || (spot.content?.tags && spot.content.tags.length > 0)) && (

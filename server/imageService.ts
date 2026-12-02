@@ -132,9 +132,14 @@ export class ImageService {
    * Motion Photos, Ultra HDR photos, or burst images that exceed standard libheif limits)
    * into clean, standardized image bytes for sharp and safe storage.
    */
-  private async normalizeIncomingBuffer(buffer: Buffer, filename: string): Promise<Buffer> {
-    const isGif = filename.toLowerCase().endsWith('.gif') || buffer.slice(0, 3).toString() === 'GIF';
-    if (isGif) return buffer;
+  private isGifMagic(buffer: Buffer): boolean {
+    if (!buffer || buffer.length < 6) return false;
+    const header = buffer.slice(0, 6).toString('ascii');
+    return header === 'GIF87a' || header === 'GIF89a';
+  }
+
+  private async normalizeIncomingBuffer(buffer: Buffer, _filename: string): Promise<Buffer> {
+    if (this.isGifMagic(buffer)) return buffer;
 
     // Check if buffer is valid for sharp
     try {
@@ -227,11 +232,7 @@ export class ImageService {
 
     // 1. Content Hashing & Format Inspection
     const hash = crypto.createHash('sha256').update(buffer).digest('hex').substring(0, 16);
-    const isBufferGif =
-      filename.toLowerCase().endsWith('.gif') ||
-      buffer.slice(0, 3).toString() === 'GIF' ||
-      buffer.slice(0, 6).toString() === 'GIF87a' ||
-      buffer.slice(0, 6).toString() === 'GIF89a';
+    const isBufferGif = this.isGifMagic(buffer);
 
     // If identical asset was already uploaded, increment refCount and reuse immediately
     const existing = this.registry.get(hash);

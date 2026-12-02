@@ -231,8 +231,10 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     assert.strictEqual(followReqData.followStatus, 'pending');
     assert.strictEqual(followReqData.isRequested, true);
 
-    // Fetch follow requests as user4
-    const pendingRes = await fetch(`${BASE_URL}/users/user4/follow-requests`);
+    // Fetch follow requests as user4 (authenticated)
+    const pendingRes = await fetch(`${BASE_URL}/users/user4/follow-requests`, {
+      headers: { Authorization: `Bearer ${login4.token}` },
+    });
     const pendingData = await pendingRes.json();
     assert.strictEqual(pendingRes.status, 200);
     assert.ok(pendingData.requests && pendingData.requests.length > 0, 'User 4 must see pending request from user 2');
@@ -252,9 +254,9 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
     assert.strictEqual(acceptRes.status, 200);
     assert.strictEqual(acceptData.success, true);
 
-    // Verify creator profile now shows isFollowing: true
+    // Verify creator profile now shows isFollowing: true using verified session token
     const profRes = await fetch(`${BASE_URL}/creators/user4`, {
-      headers: { 'x-viewer-id': login2.user.id },
+      headers: { Authorization: `Bearer ${login2.token}` },
     });
     const profData = await profRes.json();
     assert.strictEqual(profData.isFollowing, true);
@@ -323,7 +325,7 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: `rzp_${Date.now()}`,
+        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
         razorpayPaymentId: `pay_test_${Date.now()}`,
         razorpaySignature: 'simulated_test_pass',
       }),
@@ -458,7 +460,7 @@ describe('User Authentication, Session, Account, Tags, Description, Location & U
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: `rzp_${Date.now()}`,
+        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
         razorpayPaymentId: `pay_test_${Date.now()}`,
         razorpaySignature: 'simulated_test_pass',
       }),

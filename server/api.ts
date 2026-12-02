@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import crypto from 'crypto';
 import path from 'path';
+import zlib from 'zlib';
 import { db, TEST_USERS } from './database.ts';
 import { createRazorpayOrder, verifyPaymentSignature } from './razorpay.ts';
 import type { ProductTier, Spot, Order, User, ModerationReport } from '../src/types/index.ts';
@@ -64,7 +65,8 @@ setInterval(() => {
 function getAuthenticatedUser(req: Request): User | null {
   const authHeader = req.headers.authorization;
   if (!authHeader) return null;
-  const token = authHeader.replace(/^Bearer\s+/i, '');
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return null;
   const session = SESSIONS.get(token);
   if (!session) return null;
   if (Date.now() > session.expiresAt) {
@@ -72,6 +74,24 @@ function getAuthenticatedUser(req: Request): User | null {
     return null;
   }
   return db.getUserById(session.userId) || null;
+}
+
+function sanitizeUser(user: User): Omit<User, 'passwordHash'> {
+  const { passwordHash: _passwordHash, ...safe } = user;
+  return safe;
+}
+
+function isSameUser(authUser: User | null, targetInput: string): boolean {
+  if (!authUser || !targetInput) return false;
+  const clean = targetInput.trim().replace(/^@/, '').toLowerCase();
+  const targetUser = db.getUserById(clean) || db.getUserByUsername(clean);
+  if (targetUser) {
+    return targetUser.id === authUser.id;
+  }
+  return (
+    authUser.id.toLowerCase() === clean ||
+    authUser.username.toLowerCase() === clean
+  );
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
@@ -107,7 +127,7 @@ export function createRateLimiter(options: RateLimiterOptions) {
   }, 300000).unref();
 
   return (req: Request, res: Response, next: NextFunction) => {
-    const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0].trim() || req.ip || req.socket.remoteAddress || 'unknown';
+    const rawIp = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
     const record = requests.get(rawIp);
 
@@ -149,24 +169,45 @@ export const uploadRateLimiter = createRateLimiter({
   message: 'Upload rate limit exceeded. Please try again after 10 minutes.',
 });
 
+const reportRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: 'Too many report submissions. Please try again after 15 minutes.',
+});
+
 function getViewerIdentifier(req: Request): string | undefined {
   const user = getAuthenticatedUser(req);
-  if (user) return user.id;
-  const headerViewer = req.headers['x-viewer-id'] as string;
-  if (headerViewer) return headerViewer;
-  const queryViewer = (req.query.viewerId || req.query.viewer) as string;
-  if (queryViewer) return queryViewer;
-  return undefined;
+  return user?.id;
 }
 
 // =================== REAL-TIME LIVE STREAM (SSE) ===================
 const liveClients = new Set<Response>();
+const MAX_SSE_CLIENTS = 500;
 
 export function broadcastSpotEvent(
   event: 'spot_created' | 'spot_updated' | 'spot_deleted' | 'user_follow_updated',
   data: unknown
 ) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  let outbound = data;
+  if (data && typeof data === 'object' && 'spot' in (data as Record<string, unknown>)) {
+    const spotObj = (data as { spot?: Spot }).spot;
+    if (spotObj) {
+      const owner = spotObj.ownerId ? db.getUserById(spotObj.ownerId) : db.getUserByUsername(spotObj.creatorName);
+      const isPrivateOrRestricted =
+        spotObj.visibility === 'private' ||
+        spotObj.visibility === 'friends_only' ||
+        spotObj.status !== 'published' ||
+        spotObj.moderationStatus !== 'approved' ||
+        Boolean(owner?.isPrivate);
+
+      // Never broadcast private, friends-only, hidden, or unmoderated spot payloads over public unauthenticated SSE
+      if (isPrivateOrRestricted && !spotObj.isPermanentCenter) {
+        return;
+      }
+    }
+  }
+
+  const payload = `event: ${event}\ndata: ${JSON.stringify(outbound)}\n\n`;
   for (const client of liveClients) {
     try {
       client.write(payload);
@@ -188,6 +229,9 @@ setInterval(() => {
 }, 25000).unref();
 
 apiRouter.get('/spots/live', (req: Request, res: Response) => {
+  if (liveClients.size >= MAX_SSE_CLIENTS) {
+    return res.status(503).json({ error: 'Live stream capacity reached' });
+  }
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -203,6 +247,26 @@ apiRouter.get('/spots/live', (req: Request, res: Response) => {
 });
 
 // =================== SPOTS ===================
+
+function sendOptimizedJson(req: Request, res: Response, payload: unknown) {
+  const jsonStr = JSON.stringify(payload);
+  const acceptEnc = String(req.headers['accept-encoding'] || '');
+  if (jsonStr.length > 4096 && acceptEnc.includes('gzip')) {
+    zlib.gzip(Buffer.from(jsonStr, 'utf8'), (err, compressed) => {
+      if (err) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.send(jsonStr);
+      }
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(compressed);
+    });
+    return;
+  }
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  return res.send(jsonStr);
+}
 
 // GET spots: backward-compatible full list OR high-performance bounding box viewport query
 apiRouter.get('/spots', (req: Request, res: Response) => {
@@ -231,8 +295,11 @@ apiRouter.get('/spots', (req: Request, res: Response) => {
         }));
       }
 
-      res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=15');
-      return res.json({
+      res.setHeader(
+        'Cache-Control',
+        viewer ? 'private, no-store' : 'public, max-age=5, stale-while-revalidate=15'
+      );
+      return sendOptimizedJson(req, res, {
         spots,
         stats: db.getStats(),
         bbox: { minX, minY, maxX, maxY },
@@ -243,7 +310,11 @@ apiRouter.get('/spots', (req: Request, res: Response) => {
     // Default backward-compatible fallback: returns full spots and stats exactly as before
     const spots = db.getSpots(viewer);
     const stats = db.getStats();
-    res.json({ spots, stats });
+    res.setHeader(
+      'Cache-Control',
+      viewer ? 'private, no-store' : 'public, max-age=5, stale-while-revalidate=15'
+    );
+    return sendOptimizedJson(req, res, { spots, stats });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -274,8 +345,11 @@ apiRouter.get('/spots/viewport', (req: Request, res: Response) => {
       }));
     }
 
-    res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=15');
-    res.json({
+    res.setHeader(
+      'Cache-Control',
+      viewer ? 'private, no-store' : 'public, max-age=5, stale-while-revalidate=15'
+    );
+    return sendOptimizedJson(req, res, {
       spots,
       stats: db.getStats(),
       bbox: { minX, minY, maxX, maxY },
@@ -289,28 +363,39 @@ apiRouter.get('/spots/viewport', (req: Request, res: Response) => {
 // =================== IMAGE ASSET OPTIMIZATION & THUMBNAILS ===================
 apiRouter.get('/images/thumbnail', (req: Request, res: Response) => {
   try {
-    const rawUrl = req.query.url as string;
-    const targetWidth = parseInt((req.query.w as string) || '800', 10);
-    const quality = parseInt((req.query.q as string) || '85', 10);
+    const rawUrl = ((req.query.url as string) || '').trim();
+    const parsedWidth = parseInt((req.query.w as string) || '800', 10);
+    const parsedQuality = parseInt((req.query.q as string) || '85', 10);
+    const targetWidth = Math.min(2048, Math.max(64, Number.isFinite(parsedWidth) ? parsedWidth : 800));
+    const quality = Math.min(100, Math.max(10, Number.isFinite(parsedQuality) ? parsedQuality : 85));
 
     if (!rawUrl) {
       return res.status(400).json({ error: 'Missing image url' });
     }
 
-    // For Unsplash images, dynamically rewrite dimension queries to serve lightweight thumbnails
-    if (rawUrl.includes('images.unsplash.com')) {
-      const urlObj = new URL(rawUrl);
-      urlObj.searchParams.set('w', targetWidth.toString());
-      urlObj.searchParams.set('q', quality.toString());
-      urlObj.searchParams.set('auto', 'format');
-      urlObj.searchParams.set('fit', 'crop');
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-      return res.redirect(302, urlObj.toString());
+    // Strict allowlist: local /uploads/ path OR HTTPS Unsplash image URL only (prevents Open Redirect)
+    if (rawUrl.startsWith('/uploads/') && !rawUrl.startsWith('//') && !rawUrl.includes('\\')) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.redirect(302, rawUrl);
     }
 
-    // Pass-through with caching for external/uploaded assets (preserves originals 100%)
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.redirect(302, rawUrl);
+    let urlObj: URL;
+    try {
+      urlObj = new URL(rawUrl);
+    } catch {
+      return res.status(400).json({ error: 'Invalid image URL' });
+    }
+
+    if (urlObj.protocol !== 'https:' || urlObj.hostname !== 'images.unsplash.com') {
+      return res.status(400).json({ error: 'Disallowed external image host' });
+    }
+
+    urlObj.searchParams.set('w', targetWidth.toString());
+    urlObj.searchParams.set('q', quality.toString());
+    urlObj.searchParams.set('auto', 'format');
+    urlObj.searchParams.set('fit', 'crop');
+    res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    return res.redirect(302, urlObj.toString());
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -326,8 +411,9 @@ apiRouter.get('/spots/explore', (req: Request, res: Response) => {
     const time = (req.query.time as string) || 'all';
     const limit = Math.min(100, parseInt((req.query.limit as string) || '24', 10));
     const offset = parseInt((req.query.offset as string) || '0', 10);
+    const viewer = getViewerIdentifier(req);
 
-    let spots = db.getSpots().filter(s => s.status === 'published' && s.moderationStatus === 'approved');
+    let spots = db.getSpots(viewer).filter(s => s.status === 'published' && s.moderationStatus === 'approved' && !s.isLocked);
 
     // Tier filter
     if (tier === 'mini_pop' || tier === 'mini') {
@@ -387,53 +473,34 @@ apiRouter.get('/spots/explore', (req: Request, res: Response) => {
   }
 });
 
+// GET connectable pops for the authenticated user (must precede /spots/:idOrSlug)
+apiRouter.get('/spots/connectable', (req: Request, res: Response) => {
+  try {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to view connectable Pops' });
+    }
+    const currentSpotId = (req.query.currentSpotId as string) || undefined;
+    const spots = db.getConnectableSpots(user.id, currentSpotId);
+    res.json({ success: true, spots });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET single spot by ID or Slug
 apiRouter.get('/spots/:idOrSlug', (req: Request, res: Response) => {
   try {
-    const rawSpot = db.getSpotByIdOrSlug(req.params.idOrSlug);
-    if (!rawSpot) {
-      return res.status(404).json({ error: 'Spot not found' });
-    }
-
     const viewer = getViewerIdentifier(req);
-    const rawViewer = viewer?.toLowerCase();
-    const isOwner = Boolean(
-      rawViewer &&
-      (rawSpot.ownerId?.toLowerCase() === rawViewer ||
-        rawSpot.creatorName.toLowerCase() === rawViewer)
-    );
-
-    // Private spot: only owner or creator can view
-    if (rawSpot.visibility === 'private' && !isOwner) {
+    const spot = db.getPublicSpotForViewer(req.params.idOrSlug, viewer);
+    if (!spot) {
       return res.status(404).json({ error: 'Spot not found' });
     }
 
-    // Friends-only or Private creator: calculate lock state
-    const creatorUser = rawSpot.ownerId ? db.getUserById(rawSpot.ownerId) : db.getUserByUsername(rawSpot.creatorName);
-    const isPrivateCreator = creatorUser?.isPrivate ?? false;
-
-    let isLocked = false;
-    if (rawSpot.visibility === 'friends_only' || isPrivateCreator) {
-      if (!isOwner) {
-        const isFollowing = rawViewer
-          ? (db.isUserFollowing(rawViewer, rawSpot.creatorName) || (rawSpot.ownerId ? db.isUserFollowing(rawViewer, rawSpot.ownerId) : false))
-          : false;
-        isLocked = !isFollowing;
-      }
+    db.incrementSpotViews(spot.id);
+    if (viewer) {
+      res.setHeader('Cache-Control', 'private, no-store');
     }
-
-    db.incrementSpotViews(rawSpot.id);
-
-    const spot = {
-      ...rawSpot,
-      isLocked,
-      content: isLocked
-        ? {
-          ...rawSpot.content,
-          audio: undefined,
-        }
-        : rawSpot.content,
-    };
 
     res.json({ spot });
   } catch (err: any) {
@@ -481,11 +548,17 @@ apiRouter.post('/spots/:id/share', (req: Request, res: Response) => {
 // POST record like event
 apiRouter.post('/spots/:id/like', (req: Request, res: Response) => {
   try {
-    const { action } = req.body || {};
     const authUser = getAuthenticatedUser(req);
-    const userKey = authUser?.id || authUser?.username || (req.headers['x-username'] as string) || (req.headers['x-user-id'] as string);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required. Please sign in to like Pops.' });
+    }
+    const visibleSpot = db.getPublicSpotForViewer(req.params.id, authUser.id);
+    if (!visibleSpot || visibleSpot.isLocked) {
+      return res.status(visibleSpot ? 403 : 404).json({ error: visibleSpot ? 'Cannot interact with a locked Pop' : 'Spot not found' });
+    }
+    const { action } = req.body || {};
     const increment = action !== 'unlike';
-    const updatedSpot = db.toggleSpotLike(req.params.id, increment, userKey);
+    const updatedSpot = db.toggleSpotLike(req.params.id, increment, authUser.id);
     if (updatedSpot) {
       broadcastSpotEvent('spot_updated', { spot: updatedSpot });
       res.json({ success: true, likesCount: updatedSpot.likesCount || 0, spot: updatedSpot });
@@ -502,26 +575,9 @@ apiRouter.post('/spots/:id/like', (req: Request, res: Response) => {
 // GET connected pops for a spot
 apiRouter.get('/spots/:id/connected', (req: Request, res: Response) => {
   try {
-    const user = getAuthenticatedUser(req);
-    const viewerKey = user?.username || (req.query.viewer as string) || undefined;
+    const viewerKey = getViewerIdentifier(req);
     const connectedSpots = db.getConnectedSpots(req.params.id, viewerKey);
     res.json({ success: true, connectedSpots });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// GET connectable pops for the user
-apiRouter.get('/spots/connectable', (req: Request, res: Response) => {
-  try {
-    const user = getAuthenticatedUser(req);
-    const userKey = user?.username || user?.id || (req.query.viewer as string) || undefined;
-    if (!userKey) {
-      return res.status(401).json({ error: 'Sign in or username required to view connectable Pops' });
-    }
-    const currentSpotId = (req.query.currentSpotId as string) || undefined;
-    const spots = db.getConnectableSpots(userKey, currentSpotId);
-    res.json({ success: true, spots });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -531,7 +587,10 @@ apiRouter.get('/spots/connectable', (req: Request, res: Response) => {
 apiRouter.post('/spots/:id/connect', (req: Request, res: Response) => {
   try {
     const user = getAuthenticatedUser(req);
-    const userKey = user ? (user.username || user.id) : (req.body.userKey || undefined);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to connect Pops' });
+    }
+    const userKey = user.username || user.id;
     const { targetSpotId } = req.body;
     if (!targetSpotId) {
       return res.status(400).json({ error: 'Target Pop ID is required' });
@@ -556,7 +615,10 @@ apiRouter.post('/spots/:id/connect', (req: Request, res: Response) => {
 apiRouter.post('/spots/:id/disconnect', (req: Request, res: Response) => {
   try {
     const user = getAuthenticatedUser(req);
-    const userKey = user ? (user.username || user.id) : (req.body.userKey || undefined);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required to disconnect Pops' });
+    }
+    const userKey = user.username || user.id;
     const { targetSpotId } = req.body;
     if (!targetSpotId) {
       return res.status(400).json({ error: 'Target Pop ID is required' });
@@ -580,6 +642,13 @@ apiRouter.post('/spots/:id/disconnect', (req: Request, res: Response) => {
 // GET comments for a spot
 apiRouter.get('/spots/:id/comments', (req: Request, res: Response) => {
   try {
+    const viewer = getViewerIdentifier(req);
+    const visibleSpot = db.getPublicSpotForViewer(req.params.id, viewer);
+    if (!visibleSpot || visibleSpot.isLocked) {
+      return res.status(visibleSpot ? 403 : 404).json({
+        error: visibleSpot ? 'Comments are hidden for locked Pops' : 'Spot not found',
+      });
+    }
     const comments = db.getCommentsBySpotId(req.params.id);
     res.json({ comments });
   } catch (err: any) {
@@ -591,30 +660,28 @@ apiRouter.get('/spots/:id/comments', (req: Request, res: Response) => {
 apiRouter.post('/spots/:id/comments', (req: Request, res: Response) => {
   try {
     const authUser = getAuthenticatedUser(req);
-    const userIdHeader = (req.headers['x-user-id'] as string) || (req.body?.userId as string);
-    const usernameHeader = (req.headers['x-username'] as string);
-    const viewerHeader = (req.headers['x-viewer-id'] as string) || (req.body?.viewerId as string);
-    const resolvedUser = authUser ||
-      (userIdHeader ? db.getUserById(userIdHeader) || db.getUserByUsername(userIdHeader) : null) ||
-      (usernameHeader ? db.getUserByUsername(usernameHeader) : null) ||
-      (viewerHeader ? db.getUserById(viewerHeader) || db.getUserByUsername(viewerHeader) : null);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required. Please sign in to comment.' });
+    }
 
-    const { authorName, text, replyToId, authorAvatar } = req.body || {};
+    const { text, replyToId } = req.body || {};
     if (!text || typeof text !== 'string' || !text.trim()) {
       return res.status(400).json({ error: 'Comment text cannot be empty' });
     }
 
-    const spot = db.getSpotById(req.params.id);
-    if (!spot) {
-      return res.status(404).json({ error: 'Spot not found' });
+    const visibleSpot = db.getPublicSpotForViewer(req.params.id, authUser.id);
+    if (!visibleSpot || visibleSpot.isLocked) {
+      return res.status(visibleSpot ? 403 : 404).json({
+        error: visibleSpot ? 'You do not have access to comment on this Pop' : 'Spot not found',
+      });
     }
 
-    if (spot.allowComments === false) {
+    if (visibleSpot.allowComments === false) {
       return res.status(403).json({ error: 'Comments are turned off for this Pop' });
     }
 
-    const finalAuthorName = (resolvedUser?.displayName || resolvedUser?.username || authorName || 'Spotter').trim();
-    const finalAuthorAvatar = resolvedUser?.avatarUrl || authorAvatar;
+    const finalAuthorName = (authUser.displayName || authUser.username).trim();
+    const finalAuthorAvatar = authUser.avatarUrl;
 
     // Reduce & soften vulgar language with gentle masking (e.g. f**k) without hard-blocking
     const { cleanText, hasVulgarity: textWasSoftened, warningMessage } = checkAndSoftenVulgarity(text.trim());
@@ -644,6 +711,10 @@ apiRouter.post('/spots/:id/comments', (req: Request, res: Response) => {
 // POST like a comment
 apiRouter.post('/comments/:id/like', (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     const updated = db.likeComment(req.params.id);
     if (updated) {
       res.json({ success: true, likesCount: updated.likesCount });
@@ -658,6 +729,14 @@ apiRouter.post('/comments/:id/like', (req: Request, res: Response) => {
 // POST react with emoji to a spot
 apiRouter.post('/spots/:id/react', (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to react to Pops' });
+    }
+    const visibleSpot = db.getPublicSpotForViewer(req.params.id, authUser.id);
+    if (!visibleSpot || visibleSpot.isLocked) {
+      return res.status(visibleSpot ? 403 : 404).json({ error: visibleSpot ? 'Cannot react to a locked Pop' : 'Spot not found' });
+    }
     const { emoji } = req.body || {};
     if (!emoji || typeof emoji !== 'string') {
       return res.status(400).json({ error: 'Valid emoji required' });
@@ -787,11 +866,7 @@ apiRouter.get('/suggestions', async (req: Request, res: Response) => {
     const type = ((req.query.type as string) || 'all').toLowerCase();
     const limit = Math.min(25, Math.max(1, parseInt((req.query.limit as string) || '8', 10)));
     const authUser = getAuthenticatedUser(req);
-    const viewer =
-      (req.headers['x-username'] as string) ||
-      (req.query.viewer as string) ||
-      authUser?.username ||
-      '';
+    const viewer = authUser?.username || '';
 
     const result = db.getSuggestions(rawQ, type, limit, viewer);
 
@@ -823,9 +898,8 @@ apiRouter.get('/search', (req: Request, res: Response) => {
     const filter = (req.query.filter as string) || 'all';
     const limit = Math.min(100, parseInt((req.query.limit as string) || '30', 10));
 
-    const authUser = getAuthenticatedUser(req);
-    const viewer = authUser?.id || authUser?.username || (req.headers['x-viewer-id'] as string) || undefined;
-    const allSpots = db.getSpots(viewer).filter(s => s.status === 'published' && s.moderationStatus === 'approved');
+    const viewer = getViewerIdentifier(req);
+    const allSpots = db.getSpots(viewer).filter(s => s.status === 'published' && s.moderationStatus === 'approved' && !s.isLocked);
     const allUsers = db.getUsers();
 
     let matchingSpots = allSpots;
@@ -947,7 +1021,8 @@ apiRouter.get('/creators/:username', (req: Request, res: Response) => {
     }
 
     const allUsers = db.getUsers();
-    const allSpots = db.getSpots().filter(s => s.status === 'published' && s.moderationStatus === 'approved');
+    const viewer = getViewerIdentifier(req);
+    const allSpots = db.getSpots(viewer).filter(s => s.status === 'published' && s.moderationStatus === 'approved');
 
     // Find matched user
     const user = allUsers.find(
@@ -969,36 +1044,50 @@ apiRouter.get('/creators/:username', (req: Request, res: Response) => {
 
     const displayName = user?.displayName || (creatorSpots[0]?.creatorName) || rawUsername;
     const username = user?.username || rawUsername.toLowerCase().replace(/[^a-z0-9_]/g, '_');
-    const avatarUrl = user?.avatarUrl || creatorSpots.find(s => s.content?.imageUrl)?.content?.imageUrl;
     const bio = user?.bio || `Creator on SpotPop. Claimed ${creatorSpots.length} spot${creatorSpots.length === 1 ? '' : 's'} on the permanent canvas.`;
     const websiteUrl = user?.websiteUrl;
     const category = user?.category || 'Creator';
     const isPrivate = user?.isPrivate ?? false;
     const createdAt = user?.createdAt || creatorSpots[creatorSpots.length - 1]?.createdAt || new Date().toISOString();
 
-    const totalViews = creatorSpots.reduce((sum, s) => sum + (s.viewsCount || 0), 0);
-    const totalShares = creatorSpots.reduce((sum, s) => sum + (s.sharesCount || 0), 0);
     const followCounts = db.getFollowCounts(username);
-    const viewer = getViewerIdentifier(req);
     const rawViewer = (viewer || '').trim().toLowerCase();
+    const viewerUser = rawViewer ? db.getUserById(rawViewer) : null;
+    const viewerUsername = viewerUser?.username?.toLowerCase() || rawViewer;
     const isOwner = Boolean(
       rawViewer &&
       (user?.id?.toLowerCase() === rawViewer ||
-        username.toLowerCase() === rawViewer ||
-        displayName.toLowerCase() === rawViewer)
+        username.toLowerCase() === viewerUsername ||
+        displayName.toLowerCase() === viewerUsername)
     );
     const followStatus = viewer ? db.getFollowStatus(viewer, username) : 'not_following';
     const isFollowing = followStatus === 'accepted';
     const isRequested = followStatus === 'pending';
     const isLockedAccount = isPrivate && !isOwner && !isFollowing;
+    const avatarUrl = user?.avatarUrl || (isLockedAccount ? undefined : creatorSpots.find(s => !s.isLocked && s.content?.imageUrl)?.content?.imageUrl);
+    const totalViews = isLockedAccount ? 0 : creatorSpots.reduce((sum, s) => sum + (s.viewsCount || 0), 0);
+    const totalShares = isLockedAccount ? 0 : creatorSpots.reduce((sum, s) => sum + (s.sharesCount || 0), 0);
 
     const spots = isLockedAccount
       ? creatorSpots.map(s => ({
         ...s,
         isLocked: true,
+        title: undefined,
+        description: undefined,
+        location: undefined,
+        tags: [],
+        taggedUsers: [],
+        connectedSpotIds: [],
         content: {
-          ...s.content,
-          audio: undefined,
+          headline: '',
+          text: '',
+          author: '',
+          textColor: s.content?.textColor || '#FFFFFF',
+          fontFamily: s.content?.fontFamily || 'Plus Jakarta Sans',
+          fontSize: 16,
+          alignment: 'center' as const,
+          stickers: [],
+          frameStyle: s.content?.frameStyle || 'minimal',
         },
       }))
       : creatorSpots.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -1092,13 +1181,13 @@ apiRouter.put('/creators/me', (req: Request, res: Response) => {
 
     if (displayName && typeof displayName === 'string') updates.displayName = softenVulgarText(displayName.trim().slice(0, 40));
     if (bio !== undefined && typeof bio === 'string') updates.bio = softenVulgarText(bio.trim().slice(0, 280));
-    if (avatarUrl && typeof avatarUrl === 'string') updates.avatarUrl = avatarUrl.trim();
+    if (avatarUrl !== undefined && typeof avatarUrl === 'string') updates.avatarUrl = avatarUrl.trim();
     if (websiteUrl !== undefined && typeof websiteUrl === 'string') updates.websiteUrl = websiteUrl.trim().slice(0, 150);
     if (category !== undefined && typeof category === 'string') updates.category = category.trim().slice(0, 50);
     if (isPrivate !== undefined && typeof isPrivate === 'boolean') updates.isPrivate = isPrivate;
 
     const updated = db.updateUser(user.id, updates);
-    res.json({ user: updated });
+    res.json({ user: updated ? sanitizeUser(updated) : null });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -1115,12 +1204,10 @@ apiRouter.post('/users/:username/follow', (req: Request, res: Response) => {
     }
 
     const authUser = getAuthenticatedUser(req);
-    const viewerHeader = (req.headers['x-viewer-id'] as string) || (req.body.viewerId as string);
-    const resolvedUser = authUser || (viewerHeader ? db.getUserById(viewerHeader) || db.getUserByUsername(viewerHeader) : null);
-
-    if (!resolvedUser) {
+    if (!authUser) {
       return res.status(401).json({ error: 'Authentication required. Please sign in to follow users.' });
     }
+    const resolvedUser = authUser;
 
     const viewerId = resolvedUser.id;
     const cleanTarget = targetUsername.toLowerCase();
@@ -1171,12 +1258,10 @@ const handleUnfollow = (req: Request, res: Response) => {
     }
 
     const authUser = getAuthenticatedUser(req);
-    const viewerHeader = (req.headers['x-viewer-id'] as string) || (req.body.viewerId as string);
-    const resolvedUser = authUser || (viewerHeader ? db.getUserById(viewerHeader) || db.getUserByUsername(viewerHeader) : null);
-
-    if (!resolvedUser) {
+    if (!authUser) {
       return res.status(401).json({ error: 'Authentication required. Please sign in to unfollow users.' });
     }
+    const resolvedUser = authUser;
 
     const viewerId = resolvedUser.id;
     const result = db.unfollowUser(viewerId, targetUsername);
@@ -1202,11 +1287,19 @@ apiRouter.post('/users/:username/unfollow', handleUnfollow);
 apiRouter.delete('/users/:username/follow', handleUnfollow);
 
 // GET pending follow requests for a user
+// GET pending follow requests for a user (owner or admin only)
 apiRouter.get('/users/:username/follow-requests', (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     const targetUsername = (req.params.username || '').trim().replace(/^@/, '');
     if (!targetUsername) {
       return res.status(400).json({ error: 'Username is required' });
+    }
+    if (!isSameUser(authUser, targetUsername) && authUser.role !== 'admin') {
+      return res.status(403).json({ error: 'You do not have permission to view follow requests for this account' });
     }
 
     const requests = db.getFollowRequests(targetUsername);
@@ -1216,20 +1309,18 @@ apiRouter.get('/users/:username/follow-requests', (req: Request, res: Response) 
   }
 });
 
-// POST accept follow request
+// POST accept follow request (authenticated target user only)
 apiRouter.post('/users/follow-requests/:requestId/accept', (req: Request, res: Response) => {
   try {
     const requestId = req.params.requestId;
     const authUser = getAuthenticatedUser(req);
-    const targetUsername =
-      authUser?.username ||
-      authUser?.id ||
-      (req.body.targetUsername as string) ||
-      (req.headers['x-viewer-id'] as string);
-
-    if (!targetUsername) {
-      return res.status(400).json({ error: 'Target user identity is required' });
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to accept follow requests' });
     }
+    const targetUsername =
+      authUser.role === 'admin' && req.body?.targetUsername
+        ? String(req.body.targetUsername).trim().replace(/^@/, '')
+        : (authUser.username || authUser.id);
 
     const result = db.acceptFollowRequest(requestId, targetUsername);
     if (!result) {
@@ -1259,32 +1350,40 @@ apiRouter.post('/users/follow-requests/:requestId/accept', (req: Request, res: R
   }
 });
 
-// POST decline follow request
+// POST decline follow request (authenticated target user only)
 apiRouter.post('/users/follow-requests/:requestId/decline', (req: Request, res: Response) => {
   try {
     const requestId = req.params.requestId;
     const authUser = getAuthenticatedUser(req);
-    const targetUsername =
-      authUser?.username ||
-      authUser?.id ||
-      (req.body.targetUsername as string) ||
-      (req.headers['x-viewer-id'] as string);
-
-    if (!targetUsername) {
-      return res.status(400).json({ error: 'Target user identity is required' });
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to decline follow requests' });
     }
+    const targetUsername =
+      authUser.role === 'admin' && req.body?.targetUsername
+        ? String(req.body.targetUsername).trim().replace(/^@/, '')
+        : (authUser.username || authUser.id);
 
     const success = db.declineFollowRequest(requestId, targetUsername);
+    if (!success) {
+      return res.status(404).json({ error: 'Follow request not found or unauthorized' });
+    }
     res.json({ success });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// DELETE remove a follower
+// DELETE remove a follower (account owner or admin only)
 apiRouter.delete('/users/:username/followers/:followerId', (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     const targetUsername = (req.params.username || '').trim().replace(/^@/, '');
+    if (!isSameUser(authUser, targetUsername) && authUser.role !== 'admin') {
+      return res.status(403).json({ error: 'You do not have permission to manage followers for this account' });
+    }
     const followerId = req.params.followerId;
 
     const success = db.removeFollower(followerId, targetUsername);
@@ -1306,10 +1405,17 @@ apiRouter.delete('/users/:username/followers/:followerId', (req: Request, res: R
   }
 });
 
-// PUT update account privacy
+// PUT update account privacy (account owner or admin only)
 apiRouter.put('/users/:username/privacy', (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
     const targetUsername = (req.params.username || '').trim().replace(/^@/, '');
+    if (!isSameUser(authUser, targetUsername) && authUser.role !== 'admin') {
+      return res.status(403).json({ error: 'You do not have permission to change privacy for this account' });
+    }
     const { isPrivate } = req.body;
 
     db.setAccountPrivacy(targetUsername, Boolean(isPrivate));
@@ -1328,19 +1434,20 @@ apiRouter.get('/users/:username/network', (req: Request, res: Response) => {
     }
 
     const authUser = getAuthenticatedUser(req);
-    const viewerId =
-      authUser?.id ||
-      authUser?.username ||
-      (req.headers['x-viewer-id'] as string) ||
-      (req.query.viewerId as string);
+    const viewerId = authUser?.id;
+    const targetUser = db.getUserByUsername(targetUsername) || db.getUserById(targetUsername);
+    const isOwner = Boolean(authUser && (isSameUser(authUser, targetUsername) || authUser.role === 'admin'));
 
-    const followers = db.getUserFollowers(targetUsername);
-    const following = db.getUserFollowing(targetUsername);
     const counts = db.getFollowCounts(targetUsername);
     const followStatus = viewerId ? db.getFollowStatus(viewerId, targetUsername) : 'not_following';
     const isFollowing = followStatus === 'accepted';
     const isRequested = followStatus === 'pending';
-    const followRequests = db.getFollowRequests(targetUsername);
+
+    const canViewLists = !targetUser?.isPrivate || isOwner || isFollowing;
+    const followers = canViewLists ? db.getUserFollowers(targetUsername) : [];
+    const following = canViewLists ? db.getUserFollowing(targetUsername) : [];
+    const followRequests = isOwner ? db.getFollowRequests(targetUsername) : undefined;
+    const outgoingRequestedUsernames = isOwner ? db.getOutgoingRequestedUsernames(targetUsername) : undefined;
 
     res.json({
       followers,
@@ -1350,8 +1457,8 @@ apiRouter.get('/users/:username/network', (req: Request, res: Response) => {
       followStatus,
       isFollowing,
       isRequested,
-      pendingRequestsCount: followRequests.length,
-      followRequests,
+      ...(isOwner && followRequests ? { pendingRequestsCount: followRequests.length, followRequests } : {}),
+      ...(isOwner && outgoingRequestedUsernames ? { outgoingRequestedUsernames } : {}),
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1373,15 +1480,16 @@ apiRouter.get('/activity', (req: Request, res: Response) => {
   try {
     const authUser = getAuthenticatedUser(req);
     const scope = (req.query.scope as string) || '';
-    const usernameQuery = ((req.query.username as string) || (req.headers['x-username'] as string) || '').trim();
-    const viewer = authUser?.username || usernameQuery || undefined;
 
     if (scope === 'all') {
+      if (!authUser || authUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required for global activity stream' });
+      }
       const activity = db.getActivity();
       return res.json({ activity });
     }
 
-    const activity = db.getPersonalizedActivity(viewer);
+    const activity = db.getPersonalizedActivity(authUser?.username);
     res.json({ activity });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1396,8 +1504,14 @@ apiRouter.post('/auth/register', authRateLimiter, (req: Request, res: Response) 
     if (!email || !username || !displayName) {
       return res.status(400).json({ error: 'Display name, username, and email are required' });
     }
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+    }
 
     const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid email address' });
+    }
     const validation = validateInstagramUsername(username);
     if (!validation.isValid) {
       return res.status(400).json({ error: validation.error });
@@ -1420,7 +1534,7 @@ apiRouter.post('/auth/register', authRateLimiter, (req: Request, res: Response) 
       username: cleanUsername,
       displayName: softenVulgarText(displayName.trim()),
       role: 'user',
-      passwordHash: password ? hashPassword(password) : undefined,
+      passwordHash: hashPassword(password),
       createdAt: new Date().toISOString(),
       ownedSpotIds: [],
     };
@@ -1429,65 +1543,51 @@ apiRouter.post('/auth/register', authRateLimiter, (req: Request, res: Response) 
 
     const token = generateSessionToken(newUser.id);
 
-    res.json({ user: newUser, token });
+    res.json({ user: sanitizeUser(newUser), token });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// POST instant login for test accounts (user1..user5, vivek, riya, admin)
-apiRouter.post('/auth/instant-login', (req: Request, res: Response) => {
+// POST instant login strictly restricted to designated non-admin demo test accounts in non-production
+apiRouter.post('/auth/instant-login', authRateLimiter, (req: Request, res: Response) => {
   try {
+    if (process.env.NODE_ENV === 'production' && process.env.ENABLE_DEMO_TEST_LOGINS !== 'true') {
+      return res.status(403).json({ error: 'Instant demo login is disabled in production' });
+    }
+
     const rawInput = (req.body?.username || req.body?.email || '').trim().toLowerCase();
     if (!rawInput) {
       return res.status(400).json({ error: 'Username or email is required for instant login' });
     }
 
-    let user = db.getUserByUsername(rawInput);
-    if (!user) {
-      user = db.getUserByEmail(rawInput);
-    }
-    if (!user && rawInput.startsWith('user')) {
-      user = db.getUserById(`usr_${rawInput}`);
-    }
-
-    // If user not in database yet but matches a test seed user1..user5
-    if (!user) {
-      const seed = TEST_USERS.find(
-        (t) =>
-          t.username.toLowerCase() === rawInput ||
+    // Strictly whitelist designated seeded demo test users (never admin, never arbitrary users)
+    const allowedSeed = TEST_USERS.find(
+      (t) =>
+        t.role === 'user' &&
+        (t.username.toLowerCase() === rawInput ||
           t.email.toLowerCase() === rawInput ||
-          t.id.toLowerCase() === `usr_${rawInput}`
-      );
-      if (seed) {
-        user = db.addUser({
-          ...seed,
-          passwordHash: hashPassword('test123'),
-        });
-      }
+          t.id.toLowerCase() === `usr_${rawInput}`)
+    );
+
+    if (!allowedSeed) {
+      return res.status(403).json({ error: 'Instant login is only permitted for designated test accounts (user1..user5)' });
     }
 
+    let user =
+      db.getUserById(allowedSeed.id) ||
+      db.getUserByUsername(allowedSeed.username) ||
+      db.getUserByEmail(allowedSeed.email);
+
     if (!user) {
-      // Auto-provision test user gracefully so instant login never fails
-      const cleanUsername = rawInput.replace(/[^a-z0-9_]/g, '') || `user${Date.now().toString().slice(-4)}`;
       user = db.addUser({
-        id: `usr_${cleanUsername}`,
-        email: `${cleanUsername}@spotpop.in`,
-        username: cleanUsername,
-        displayName: cleanUsername.charAt(0).toUpperCase() + cleanUsername.slice(1),
-        avatarUrl: `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80`,
-        role: 'user',
-        bio: `${cleanUsername} • SpotPop Explorer`,
-        createdAt: new Date().toISOString(),
-        ownedSpotIds: [],
-        followersCount: 0,
-        followingCount: 0,
+        ...allowedSeed,
         passwordHash: hashPassword('test123'),
       });
     }
 
     // Ensure owned spots are assigned
-    const allSpots = db.getSpots();
+    const allSpots = db.getSpots(user.id);
     user.ownedSpotIds = user.ownedSpotIds || [];
     for (const s of allSpots) {
       if (s.ownerId === user.id && !user.ownedSpotIds.includes(s.id)) {
@@ -1497,7 +1597,7 @@ apiRouter.post('/auth/instant-login', (req: Request, res: Response) => {
     db.save();
 
     const token = generateSessionToken(user.id);
-    res.json({ success: true, user, token });
+    res.json({ success: true, user: sanitizeUser(user), token });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -1506,8 +1606,11 @@ apiRouter.post('/auth/instant-login', (req: Request, res: Response) => {
 apiRouter.post('/auth/login', authRateLimiter, (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
-    if (!email) {
+    if (!email || typeof email !== 'string') {
       return res.status(400).json({ error: 'Email or username is required' });
+    }
+    if (!password || typeof password !== 'string') {
+      return res.status(401).json({ error: 'Password is required' });
     }
 
     const query = email.trim().toLowerCase();
@@ -1516,43 +1619,12 @@ apiRouter.post('/auth/login', authRateLimiter, (req: Request, res: Response) => 
       user = db.getUserByUsername(query);
     }
 
-    if (!user) {
-      // Auto-provision user for seamless onboarding if valid email
-      const isEmail = query.includes('@');
-      const cleanUsername = (isEmail ? query.split('@')[0] : query).replace(/[^a-z0-9_]/g, '');
-      const userEmail = isEmail ? query : `${cleanUsername}@spotpop.in`;
-
-      user = {
-        id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        email: userEmail,
-        username: cleanUsername || `user${Math.floor(Math.random() * 9000 + 1000)}`,
-        displayName: cleanUsername ? (cleanUsername.charAt(0).toUpperCase() + cleanUsername.slice(1)) : 'Spot Creator',
-        role: 'user',
-        passwordHash: password ? hashPassword(password) : undefined,
-        createdAt: new Date().toISOString(),
-        ownedSpotIds: [],
-      };
-      db.addUser(user);
-    } else {
-      // Validate credentials: allow demo/instant test bypass for test accounts
-      const isTestAccount = ['user1', 'user2', 'user3', 'user4', 'user5', 'admin', 'vivek', 'riya'].includes(user.username.toLowerCase());
-      if (user.passwordHash) {
-        if (!password && isTestAccount) {
-          // Instant test login allowed without password
-        } else if (!password || !verifyPassword(password, user.passwordHash)) {
-          if (!isTestAccount || (password !== 'demo123' && password !== 'test123')) {
-            return res.status(401).json({ error: 'Incorrect password. Please check your credentials.' });
-          }
-        }
-      } else {
-        if (!isTestAccount) {
-          return res.status(401).json({ error: 'This account does not have a password configured. Please contact administrator.' });
-        }
-      }
+    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid credentials. Please check your email/username and password.' });
     }
 
     // Strictly assign spot ownership by immutable ownerId, eliminating IDOR via creatorName
-    const allSpots = db.getSpots();
+    const allSpots = db.getSpots(user.id);
     for (const s of allSpots) {
       if (s.ownerId === user.id) {
         if (!user.ownedSpotIds.includes(s.id)) {
@@ -1564,10 +1636,19 @@ apiRouter.post('/auth/login', authRateLimiter, (req: Request, res: Response) => 
 
     const token = generateSessionToken(user.id);
 
-    res.json({ user, token });
+    res.json({ user: sanitizeUser(user), token });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+});
+
+apiRouter.post('/auth/logout', (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader) {
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (token) SESSIONS.delete(token);
+  }
+  res.json({ success: true });
 });
 
 apiRouter.get('/auth/me', (req: Request, res: Response) => {
@@ -1575,7 +1656,7 @@ apiRouter.get('/auth/me', (req: Request, res: Response) => {
   if (!user) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
-  res.json({ user });
+  res.json({ user: sanitizeUser(user) });
 });
 
 // GET all spots owned by current authenticated user
@@ -1585,7 +1666,7 @@ apiRouter.get('/user/my-spots', (req: Request, res: Response) => {
     if (!user) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
-    const allSpots = db.getSpots();
+    const allSpots = db.getSpots(user.id);
     const mySpots = allSpots.filter(s =>
       s.ownerId === user.id || user.ownedSpotIds?.includes(s.id)
     );
@@ -1657,6 +1738,11 @@ apiRouter.put('/spots/:id', (req: Request, res: Response) => {
         delete (mergedContent as any).imageUrl;
       }
 
+      // If audio was explicitly removed in Edit Mode
+      if (content.audio === null || ('audio' in content && !content.audio)) {
+        delete (mergedContent as any).audio;
+      }
+
       updates.content = mergedContent;
       if (content.title !== undefined) updates.title = cleanContentTitle;
       if (content.description !== undefined) updates.description = content.description;
@@ -1690,6 +1776,10 @@ apiRouter.delete('/spots/:id', (req: Request, res: Response) => {
     const spot = db.getSpotByIdOrSlug(req.params.id);
     if (!spot) {
       return res.status(404).json({ error: 'Spot not found' });
+    }
+
+    if (spot.id === 'sp_spotpop_hero' || spot.isPermanentCenter) {
+      return res.status(403).json({ error: 'Cannot delete permanent centerpiece spot' });
     }
 
     const isOwner =
@@ -1779,8 +1869,13 @@ apiRouter.post('/orders/create', (req: Request, res: Response) => {
 // Verify payment and place the Spot onto the canvas
 apiRouter.post('/orders/verify', (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to verify payment' });
+    }
+
     const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
-    if (!orderId || !razorpayOrderId || !razorpayPaymentId) {
+    if (!orderId || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
       return res.status(400).json({ error: 'Missing payment verification parameters' });
     }
 
@@ -1789,17 +1884,29 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Order not found' });
     }
 
+    if (order.userId !== authUser.id && authUser.role !== 'admin') {
+      return res.status(403).json({ error: 'You do not have permission to verify this order' });
+    }
+
+    if (order.razorpayOrderId !== razorpayOrderId) {
+      return res.status(400).json({ error: 'Payment order mismatch' });
+    }
+
     if (order.status === 'paid') {
       // Idempotency: order was already processed
       const existingSpot = order.allocatedSpotId ? db.getSpotByIdOrSlug(order.allocatedSpotId) : null;
       return res.json({ success: true, spot: existingSpot, order });
     }
 
-    // Verify cryptographic signature
+    // Verify cryptographic signature (allow test signatures only in non-production when testPaymentMode is enabled)
+    const allowTestSignatures =
+      process.env.NODE_ENV !== 'production' && db.getSystemSettings().testPaymentMode !== false;
+
     const isValid = verifyPaymentSignature({
       razorpayOrderId,
       razorpayPaymentId,
-      razorpaySignature: razorpaySignature || 'simulated_test_pass',
+      razorpaySignature,
+      allowTestSignatures,
     });
 
     if (!isValid) {
@@ -1923,10 +2030,10 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
 
     db.addSpot(newSpot);
 
-    // Establish mutual connection links if creator chained existing pops
+    // Establish mutual connection links if creator chained existing pops (strictly verified owner)
     if (newSpot.connectedSpotIds && newSpot.connectedSpotIds.length > 0) {
       for (const targetId of newSpot.connectedSpotIds) {
-        db.connectSpots(newSpot.id, targetId, 'usr_admin');
+        db.connectSpots(newSpot.id, targetId, authUser.id);
       }
     }
 
@@ -1963,6 +2070,10 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
 // High-performance image upload with deduplication, metadata stripping, WebP compression & object storage
 apiRouter.post('/upload', uploadRateLimiter, async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to upload images' });
+    }
     const { imageBase64, filename } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ error: 'Image data is required' });
@@ -1993,6 +2104,10 @@ apiRouter.post('/upload', uploadRateLimiter, async (req: Request, res: Response)
 // Strictly enforces max 15 seconds and max 500 KB limits
 apiRouter.post('/upload-audio', uploadRateLimiter, async (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
+    if (!authUser) {
+      return res.status(401).json({ error: 'Authentication required to upload audio' });
+    }
     const { audioBase64, duration, mimeType, type } = req.body;
     if (!audioBase64) {
       return res.status(400).json({ error: 'Audio data is required' });
@@ -2047,8 +2162,9 @@ apiRouter.get('/admin/storage-stats', requireAdmin, (req: Request, res: Response
 
 // =================== MODERATION & REPORTS ===================
 
-apiRouter.post('/reports', (req: Request, res: Response) => {
+apiRouter.post('/reports', reportRateLimiter, (req: Request, res: Response) => {
   try {
+    const authUser = getAuthenticatedUser(req);
     const { spotId, reason, details, reporterEmail, reporterUsername, type } = req.body;
     if (!details && !reason) {
       return res.status(400).json({ error: 'Please describe your issue or select a reason' });
@@ -2057,8 +2173,8 @@ apiRouter.post('/reports', (req: Request, res: Response) => {
     const report: ModerationReport = {
       id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       spotId: spotId || 'General',
-      reporterEmail: reporterEmail || undefined,
-      reporterUsername: reporterUsername || undefined,
+      reporterEmail: reporterEmail || authUser?.email || undefined,
+      reporterUsername: authUser?.username || reporterUsername || undefined,
       reason: reason || type || 'other',
       type: type || 'issue',
       details: (details || '').trim(),
@@ -2141,6 +2257,10 @@ apiRouter.post('/admin/spots/:id/moderate', requireAdmin, (req: Request, res: Re
 // Single spot delete
 apiRouter.delete('/admin/spots/:id', requireAdmin, (req: Request, res: Response) => {
   try {
+    const target = db.getSpotById(req.params.id);
+    if (target && (target.id === 'sp_spotpop_hero' || target.isPermanentCenter)) {
+      return res.status(403).json({ error: 'Cannot delete permanent centerpiece spot' });
+    }
     const deleted = db.deleteSpot(req.params.id);
     if (!deleted) {
       return res.status(404).json({ error: 'Spot not found' });
@@ -2219,10 +2339,11 @@ apiRouter.post('/admin/spots/create', requireAdmin, (req: Request, res: Response
 
     db.addSpot(newSpot);
 
-    // Establish mutual connection links if creator chained existing pops
+    // Establish mutual connection links if admin chained existing pops
     if (newSpot.connectedSpotIds && newSpot.connectedSpotIds.length > 0) {
+      const adminActorId = getAuthenticatedUser(req)?.id || 'usr_admin';
       for (const targetId of newSpot.connectedSpotIds) {
-        db.connectSpots(newSpot.id, targetId, 'usr_admin');
+        db.connectSpots(newSpot.id, targetId, adminActorId);
       }
     }
 
@@ -2291,7 +2412,7 @@ apiRouter.get('/admin/orders', requireAdmin, (req: Request, res: Response) => {
 
 apiRouter.get('/admin/users', requireAdmin, (req: Request, res: Response) => {
   try {
-    const users = db.getUsers();
+    const users = db.getUsers().map(sanitizeUser);
     res.json({ users });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -2334,7 +2455,7 @@ apiRouter.post('/admin/users', requireAdmin, (req: Request, res: Response) => {
     };
 
     db.addUser(newUser);
-    res.json({ success: true, user: newUser });
+    res.json({ success: true, user: sanitizeUser(newUser) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -2379,7 +2500,7 @@ apiRouter.put('/admin/users/:id', requireAdmin, (req: Request, res: Response) =>
     if (password) updates.passwordHash = hashPassword(password);
 
     const updated = db.updateUser(id, updates);
-    res.json({ success: true, user: updated });
+    res.json({ success: true, user: updated ? sanitizeUser(updated) : null });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

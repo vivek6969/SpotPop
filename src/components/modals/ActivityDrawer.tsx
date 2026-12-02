@@ -31,14 +31,24 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
   };
   const [scope, setScope] = useState<'personalized' | 'all'>('personalized');
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const readStorageKey = `spotpop_last_activity_read_${currentUser?.id || 'guest'}`;
   const [lastReadTimestamp, setLastReadTimestamp] = useState<number>(() => {
     try {
-      const saved = localStorage.getItem('spotpop_last_activity_read');
+      const saved = localStorage.getItem(`spotpop_last_activity_read_${currentUser?.id || 'guest'}`);
       return saved ? parseInt(saved, 10) : 0;
     } catch {
       return 0;
     }
   });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(readStorageKey);
+      setLastReadTimestamp(saved ? parseInt(saved, 10) : 0);
+    } catch {
+      setLastReadTimestamp(0);
+    }
+  }, [readStorageKey]);
 
   // Fetch activity & follow requests
   const fetchActivity = async () => {
@@ -56,6 +66,8 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
           setPendingRequests(reqs);
           pendingCount = reqs.length;
         } catch {}
+      } else {
+        setPendingRequests([]);
       }
 
       // Calculate unread count (including pending friend requests)
@@ -72,14 +84,14 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
 
   useEffect(() => {
     fetchActivity();
-    const interval = setInterval(fetchActivity, 12000);
+    const interval = isOpen ? setInterval(fetchActivity, 12000) : null;
     const handleRefresh = () => fetchActivity();
     window.addEventListener('spotpop:refresh', handleRefresh);
     return () => {
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
       window.removeEventListener('spotpop:refresh', handleRefresh);
     };
-  }, [lastReadTimestamp, currentUser?.username, scope]);
+  }, [isOpen, lastReadTimestamp, currentUser?.id, currentUser?.username, scope]);
 
   const handleAcceptFollowRequest = async (requestId: string) => {
     if (!currentUser?.username) return;
@@ -107,11 +119,13 @@ export const ActivityDrawer: React.FC<ActivityDrawerProps> = ({
   const markAllAsRead = () => {
     const now = Date.now();
     setLastReadTimestamp(now);
-    localStorage.setItem('spotpop_last_activity_read', now.toString());
-    if (onUpdateUnreadCount) onUpdateUnreadCount(0);
+    localStorage.setItem(readStorageKey, now.toString());
+    if (onUpdateUnreadCount) onUpdateUnreadCount(pendingRequests.length);
   };
 
-  const unreadCount = activities.filter(a => new Date(a.timestamp).getTime() > lastReadTimestamp).length;
+  const unreadCount =
+    activities.filter(a => new Date(a.timestamp).getTime() > lastReadTimestamp).length +
+    pendingRequests.length;
   const displayedActivities = filter === 'unread'
     ? activities.filter(a => new Date(a.timestamp).getTime() > lastReadTimestamp)
     : activities;

@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useId } from 'react';
 import { SpotShape, FrameStyle, StickerItem, SpotContent, SpotLayer } from '../../types';
 import { getPhotoFilterStyle, getCleanFontFamily } from '../../utils/photoFilters';
 import { DEFAULT_SPOT_FALLBACK_SVG } from '../modals/editor/constants';
@@ -68,14 +68,16 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
   className = '',
 }) => {
   // Canonical dimensions matching "Forever Dusk" standard (170x210 for Big Pop, 170x170 for Mini Pop)
-  const isHero = shape === 'graffiti';
-  const rawWidth = width || (tier === 'big_pop' ? 170 : 170);
-  const rawHeight = height || (tier === 'big_pop' ? 210 : 170);
+  const isPermanentCenter = Boolean(content?.isPermanentCenter);
+  const isHero = shape === 'graffiti' || isPermanentCenter;
+  const rawWidth = width || (isPermanentCenter ? 480 : tier === 'big_pop' ? 170 : 170);
+  const rawHeight = height || (isPermanentCenter ? 316 : tier === 'big_pop' ? 210 : 170);
   // Cap standard cards at 170x210 so no regular card ever renders oversized
   const cardWidth = isHero ? rawWidth : Math.min(rawWidth, 170);
   const cardHeight = isHero ? rawHeight : Math.min(rawHeight, tier === 'big_pop' ? 210 : 170);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const curvePathId = useId();
 
   // Audio Playback Engine on Card
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
@@ -1160,6 +1162,9 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
     if (img.dataset.failed) {
       delete img.dataset.failed;
     }
+    // Skip re-rendering static canvas cards with natural image dimensions unless custom pan/zoom/contain layout needs unclipped sizing
+    const needsNaturalLayout = interactive || photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0;
+    if (!needsNaturalLayout) return;
     if (img.naturalWidth > 0 && img.naturalHeight > 0) {
       setImgNaturalSize((prev) =>
         prev && prev.w === img.naturalWidth && prev.h === img.naturalHeight
@@ -1215,7 +1220,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
     )
   );
   const photoCropRatio = content.photoAdjustments?.aspectRatio || 'free';
-  const isFullBleed = shape === 'frameless' || shape === 'poster' || photoCropRatio === 'full';
+  const isFullBleed = shape === 'frameless' || shape === 'poster' || photoCropRatio === 'full' || isPermanentCenter;
   const isCircleCrop = photoCropRatio === 'circle';
   const isLightCard = !isTransparent && !isFullBleed && (
     shape === 'polaroid' ||
@@ -1340,7 +1345,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
       {!isTransparent && renderFrameAccents(content.frameStyle)}
 
       {/* Friends-Only Locked State Overlay */}
-      {isLocked && (
+      {isLocked && !isPermanentCenter && (
         <div className="absolute inset-0 z-35 rounded-[inherit] bg-black/65 backdrop-blur-sm flex flex-col items-center justify-center p-3 text-center pointer-events-auto">
           <div className="w-9 h-9 rounded-full bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-lg mb-1 shadow-md">
             🔒
@@ -1365,7 +1370,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
       >
         {/* ================= CARD BODY ================= */}
         <div
-          className="w-full h-full relative overflow-hidden transition-all"
+          className={`w-full h-full relative overflow-hidden ${interactive ? 'transition-all' : ''}`}
           style={getCardStyle()}
           onClick={(e) => {
             if (interactive && e.target === e.currentTarget) {
@@ -1374,12 +1379,24 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             }
           }}
         >
-          {/* VIGNETTE FALLOFF OVERLAY */}
+          {/* VIGNETTE & GRAIN OVERLAYS */}
           {Boolean(content.photoAdjustments?.vignette && content.photoAdjustments.vignette > 0) && (
             <div
               className="absolute inset-0 pointer-events-none z-20"
               style={{
                 background: `radial-gradient(circle at center, transparent 30%, rgba(0,0,0,${((content.photoAdjustments?.vignette || 0) / 100) * 0.75}) 100%)`,
+              }}
+            />
+          )}
+          {Boolean(content.photoAdjustments?.grain && content.photoAdjustments.grain > 0) && (
+            <div
+              className="absolute inset-0 pointer-events-none z-20 mix-blend-overlay"
+              style={{
+                opacity: Math.min(0.45, ((content.photoAdjustments?.grain || 0) / 100) * 0.4),
+                backgroundImage:
+                  'radial-gradient(rgba(255,255,255,0.45) 0.5px, transparent 0.5px), radial-gradient(rgba(0,0,0,0.45) 0.5px, transparent 0.5px)',
+                backgroundSize: '3px 3px',
+                backgroundPosition: '0 0, 1.5px 1.5px',
               }}
             />
           )}
@@ -1425,7 +1442,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           {/* ================= 1. TRANSPARENT CUTOUT PNG / ARTWORK (PNG ONLY MODE) ================= */}
           {isTransparent && content.imageUrl && (
             <div
-              className={`absolute inset-0 flex items-center justify-center p-2 ${interactive
+              className={`absolute inset-0 flex items-center justify-center ${isPermanentCenter ? '' : 'p-2'} ${interactive
                 ? isPhotoSelected
                   ? 'ring-2 ring-[#FF2E93] cursor-grab active:cursor-grabbing z-25'
                   : 'cursor-pointer hover:ring-1 hover:ring-pink-400/50 z-10'
@@ -1442,9 +1459,8 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             >
               <img
                 src={activeImageUrl}
-                srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
+                srcSet={isHighZoom && highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                 alt="Cutout Art"
-                loading="lazy"
                 decoding="async"
                 onError={(e) => {
                   const el = e.currentTarget;
@@ -1457,14 +1473,15 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     el.src = DEFAULT_SPOT_FALLBACK_SVG;
                   }
                 }}
-                className={`max-w-full max-h-full select-none pointer-events-none transition-transform duration-75 ${imageFit === 'contain' ? 'object-contain' : 'object-cover'
+                className={`max-w-full max-h-full select-none pointer-events-none ${interactive ? 'transition-transform duration-75' : ''} ${imageFit === 'contain' ? 'object-contain' : 'object-cover'
                   }`}
                 style={{
                   opacity: photoOpacity,
                   filter: photoFilterCss ? `${photoFilterCss} drop-shadow(0 12px 24px rgba(0,0,0,0.6))` : 'drop-shadow(0 12px 24px rgba(0,0,0,0.6))',
-                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                  transform: (photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || photoFlipTransform)
+                    ? `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`
+                    : undefined,
                   imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
-                  backfaceVisibility: 'hidden',
                 }}
                 draggable={false}
               />
@@ -1498,9 +1515,8 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             >
               <img
                 src={activeImageUrl}
-                srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
+                srcSet={isHighZoom && highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                 alt="Full Bleed Artwork"
-                loading="lazy"
                 decoding="async"
                 onLoad={handlePhotoImgLoad}
                 onError={(e) => {
@@ -1514,19 +1530,22 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     el.src = DEFAULT_SPOT_FALLBACK_SVG;
                   }
                 }}
-                className="shrink-0 select-none pointer-events-none transition-transform duration-75"
+                className={`shrink-0 select-none pointer-events-none ${interactive ? 'transition-transform duration-75' : ''}`}
                 style={{
                   ...getPhotoImgLayoutStyle(cardWidth, cardHeight),
                   opacity: photoOpacity,
                   filter: photoFilterCss,
-                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                  transform: (photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || photoFlipTransform)
+                    ? `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`
+                    : undefined,
                   imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
-                  backfaceVisibility: 'hidden',
                 }}
                 draggable={false}
               />
               {/* Scrim gradient so text is readable over full bleed artwork */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />
+              {!isPermanentCenter && (
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none" />
+              )}
               {interactive && isPhotoSelected && (
                 <div className="absolute inset-0 pointer-events-none z-20 grid grid-cols-3 grid-rows-3 border-2 border-[#FF2E93]">
                   <div className="border-r border-b border-white/20" />
@@ -1589,9 +1608,8 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
               {content.imageUrl ? (
                 <img
                   src={activeImageUrl}
-                  srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
+                  srcSet={isHighZoom && highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                   alt={content.headline || creatorName}
-                  loading="lazy"
                   decoding="async"
                   onLoad={handlePhotoImgLoad}
                   onError={(e) => {
@@ -1605,7 +1623,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                       el.src = DEFAULT_SPOT_FALLBACK_SVG;
                     }
                   }}
-                  className="shrink-0 select-none pointer-events-none transition-transform duration-75"
+                  className={`shrink-0 select-none pointer-events-none ${interactive ? 'transition-transform duration-75' : ''}`}
                   style={{
                     ...getPhotoImgLayoutStyle(
                       isCircleCrop ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.58)) : (cardWidth - 20),
@@ -1621,9 +1639,10 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     ),
                     opacity: photoOpacity,
                     filter: photoFilterCss,
-                    transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                    transform: (photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || photoFlipTransform)
+                      ? `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`
+                      : undefined,
                     imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
-                    backfaceVisibility: 'hidden',
                   }}
                   draggable={false}
                 />
@@ -1743,9 +1762,8 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             >
               <img
                 src={activeImageUrl}
-                srcSet={highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
+                srcSet={isHighZoom && highResUrl && highResUrl !== content.imageUrl ? `${content.imageUrl} 1x, ${highResUrl} 2x` : undefined}
                 alt="Artwork"
-                loading="lazy"
                 decoding="async"
                 onLoad={handlePhotoImgLoad}
                 onError={(e) => {
@@ -1759,7 +1777,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                     el.src = DEFAULT_SPOT_FALLBACK_SVG;
                   }
                 }}
-                className="shrink-0 select-none pointer-events-none transition-transform duration-75"
+                className={`shrink-0 select-none pointer-events-none ${interactive ? 'transition-transform duration-75' : ''}`}
                 style={{
                   ...getPhotoImgLayoutStyle(
                     isCircleCrop ? Math.min(cardWidth - 20, Math.round(cardHeight * 0.50)) : (cardWidth - 20),
@@ -1775,9 +1793,10 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                   ),
                   opacity: photoOpacity,
                   filter: photoFilterCss,
-                  transform: `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform} translateZ(0)`,
+                  transform: (photoZoom !== 1 || photoOffsetX !== 0 || photoOffsetY !== 0 || photoFlipTransform)
+                    ? `scale(${photoZoom}) translate(${photoOffsetX}px, ${photoOffsetY}px) ${photoFlipTransform}`
+                    : undefined,
                   imageRendering: isHighZoom ? ('-webkit-optimize-contrast' as any) : undefined,
-                  backfaceVisibility: 'hidden',
                 }}
                 draggable={false}
               />
@@ -1807,7 +1826,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= FREELY DRAGGABLE & SELECTABLE MAIN HEADLINE ================= */}
-          {content.headline && (
+          {!isPermanentCenter && content.headline && (
             <div
               onPointerDown={handleHeadlinePointerDown}
               onClick={(e) => {
@@ -1835,7 +1854,11 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
             >
               {content.isCurvedText ? (
                 <svg viewBox="0 0 220 70" className="w-full h-auto overflow-visible pointer-events-none select-none">
-                  <path id={`curve-${cardWidth}`} d="M 10,50 Q 110,10 210,50" fill="none" />
+                  <path
+                    id={`curve-${curvePathId}`}
+                    d={`M 10,50 Q 110,${Math.max(-35, Math.min(95, 50 - (content.curveRadius ?? 40)))} 210,50`}
+                    fill="none"
+                  />
                   <text
                     fill={content.textColor || (isTransparent ? '#FFFFFF' : shape === 'polaroid' ? '#0F172A' : '#1E293B')}
                     style={{
@@ -1846,7 +1869,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                       letterSpacing: content.letterSpacing ? `${content.letterSpacing}px` : undefined,
                     }}
                   >
-                    <textPath href={`#curve-${cardWidth}`} startOffset="50%" textAnchor="middle">
+                    <textPath href={`#curve-${curvePathId}`} startOffset="50%" textAnchor="middle">
                       {content.headline}
                     </textPath>
                   </text>
@@ -1915,7 +1938,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= FREELY DRAGGABLE & SELECTABLE SUBTEXT ================= */}
-          {content.text && (
+          {!isPermanentCenter && content.text && (
             <div
               onPointerDown={handleSubtextPointerDown}
               onClick={(e) => {
@@ -2000,7 +2023,7 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           )}
 
           {/* ================= FREELY DRAGGABLE & SELECTABLE CREATOR TAG ================= */}
-          {hasAuthor && (
+          {!isPermanentCenter && hasAuthor && (
             <div
               onPointerDown={handleAuthorPointerDown}
               onClick={(e) => {
@@ -2093,7 +2116,6 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
                   <img
                     src={layer.content}
                     alt={layer.name || 'Layer Image'}
-                    loading="lazy"
                     decoding="async"
                     onError={(e) => {
                       const el = e.currentTarget;
@@ -2277,7 +2299,6 @@ const SpotCardComponent: React.FC<SpotCardProps> = ({
           <img
             src={content.drawingData}
             alt="Spot Drawing"
-            loading="lazy"
             decoding="async"
             className="absolute inset-0 w-full h-full object-contain pointer-events-none z-25 select-none"
             style={{ opacity: drawingOpacity }}

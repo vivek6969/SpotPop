@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SpotPopLogo } from '../brand/SpotPopLogo';
 import { HorizontalScroll } from '../common/HorizontalScroll';
 import { AppIcon } from '../common/AppIcon';
@@ -14,9 +14,15 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({
   onClose,
   initialTab = 'terms',
 }) => {
-  if (!isOpen) return null;
-
   const [activeTab, setActiveTab] = useState<'terms' | 'privacy' | 'refund' | 'content'>(initialTab);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, isOpen]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md overflow-y-auto">

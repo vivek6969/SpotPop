@@ -2,6 +2,10 @@
 @import "./styles/icons.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --breakpoint-xs: 25rem;
+}
+
 @layer base {
   * {
     -webkit-tap-highlight-color: transparent;
@@ -45,9 +49,18 @@
   text-rendering: optimizeLegibility;
 }
 
-.canvas-world img {
-  image-rendering: auto;
-  image-rendering: -webkit-optimize-contrast;
+.canvas-world .canvas-spot-item {
+  transition: transform 100ms ease-out;
+}
+
+.canvas-world.canvas-interacting .canvas-spot-item {
+  transition: none !important;
+}
+
+/* Pause decorative keyframe animations only during active pan/zoom or when covered by fullscreen modals so GPU compositor scales cleanly at 120 FPS */
+.canvas-world.canvas-interacting *,
+.canvas-paused .canvas-world * {
+  animation-play-state: paused !important;
 }
 
 .animate-pulse-subtle {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User } from '../../types';
 import { api } from '../../services/api';
 import { HelpCircle, Bug, AlertTriangle, CreditCard, MessageSquare, Check, X, Shield, Send } from 'lucide-react';
@@ -33,6 +33,16 @@ export const HelpReportModal: React.FC<HelpReportModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCategory(initialCategory);
+      setSpotId(initialSpotId || '');
+      setReporterEmail(currentUser?.email || '');
+      setSubmittedId(null);
+      setError(null);
+    }
+  }, [isOpen, initialCategory, initialSpotId, currentUser?.email]);
 
   if (!isOpen) return null;
 

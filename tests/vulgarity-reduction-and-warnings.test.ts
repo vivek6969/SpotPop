@@ -115,7 +115,7 @@ describe('Vulgarity Reduction, Soft-Masking & Warnings Protocol', () => {
       },
       body: JSON.stringify({
         orderId: orderData.order.id,
-        razorpayOrderId: `rzp_${Date.now()}`,
+        razorpayOrderId: orderData.order.razorpayOrderId || `rzp_${Date.now()}`,
         razorpayPaymentId: `pay_test_${Date.now()}`,
         razorpaySignature: 'simulated_test_pass',
       }),

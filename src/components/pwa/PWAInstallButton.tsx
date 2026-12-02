@@ -17,6 +17,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ className = 
   }
 
   if (variant === 'card') {
+    if (!isInstallable && !isIOS) {
+      return null;
+    }
     return (
       <div className={`p-3.5 rounded-2xl bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-cyan-500/10 border border-white/10 flex items-center justify-between gap-3 ${className}`}>
         <div className="flex items-center gap-2.5 min-w-0">

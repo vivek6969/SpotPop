@@ -517,7 +517,7 @@ export const SearchDrawer: React.FC<SearchDrawerProps> = ({
                       <div
                         className="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden shrink-0 shadow-sm border border-white/10"
                         style={{
-                          backgroundColor: spot.shape === 'polaroid' ? '#FFFFFF' : spot.background || '#FEF08A',
+                          background: spot.shape === 'polaroid' ? '#FFFFFF' : spot.background || '#FEF08A',
                         }}
                       >
                         {spot.content.imageUrl ? (

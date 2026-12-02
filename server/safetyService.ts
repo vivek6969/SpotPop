@@ -35,7 +35,10 @@ export async function checkServerImageSafety(buffer: Buffer): Promise<{ safe: bo
           .raw()
           .toBuffer({ resolveWithObject: true });
       } catch {
-        return { safe: true };
+        return {
+          safe: false,
+          reason: 'Unable to verify image safety for this file format. Please upload a standard JPG, PNG, WebP, or GIF image.',
+        };
       }
     }
 
@@ -94,6 +97,9 @@ export async function checkServerImageSafety(buffer: Buffer): Promise<{ safe: bo
     return { safe: true };
   } catch (err: any) {
     console.warn('[SafetyService] Server inspection notice:', err);
-    return { safe: true };
+    return {
+      safe: false,
+      reason: 'Image safety inspection failed. Please try another standard JPG, PNG, WebP, or GIF image.',
+    };
   }
 }

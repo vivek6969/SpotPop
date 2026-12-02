@@ -39,7 +39,7 @@ interface UserAccountModalProps {
   currentUser: User | null;
   allSpots: Spot[];
   noticeMessage?: string | null;
-  onLoginSuccess: (user: User, token: string) => void;
+  onLoginSuccess: (user: User, token: string, rememberMe?: boolean) => void;
   onLogout: () => void;
   onSelectSpot: (spot: Spot) => void;
   onEditSpot?: (spot: Spot) => void;
@@ -48,6 +48,7 @@ interface UserAccountModalProps {
   onOpenCreatorProfile?: (username: string) => void;
   onAccountDeleted?: (deletedSpotIds: string[]) => void;
   onOpenHelpReport?: () => void;
+  onOpenPolicy?: (tab: 'terms' | 'privacy' | 'refund' | 'content') => void;
 }
 
 export const UserAccountModal: React.FC<UserAccountModalProps> = ({
@@ -65,9 +66,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
   onOpenCreatorProfile,
   onAccountDeleted,
   onOpenHelpReport,
+  onOpenPolicy,
 }) => {
-  if (!isOpen) return null;
-
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -173,14 +173,22 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email) return;
+    if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
-      const res = await api.login(email, password || undefined);
+      const res = await api.login(email, password);
       if (rememberMe) {
         localStorage.setItem('spotpop_token', res.token);
+        sessionStorage.removeItem('spotpop_token');
+      } else {
+        sessionStorage.setItem('spotpop_token', res.token);
+        localStorage.removeItem('spotpop_token');
       }
-      onLoginSuccess(res.user, res.token);
+      onLoginSuccess(res.user, res.token, rememberMe);
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
     } finally {
@@ -197,8 +205,10 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
       const res = await api.login(demoEmail, 'demo123');
       if (rememberMe) {
         localStorage.setItem('spotpop_token', res.token);
+      } else {
+        sessionStorage.setItem('spotpop_token', res.token);
       }
-      onLoginSuccess(res.user, res.token);
+      onLoginSuccess(res.user, res.token, rememberMe);
     } catch (err: any) {
       setError(err.message || 'Quick demo login failed.');
     } finally {
@@ -223,8 +233,10 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
       }
       if (rememberMe) {
         localStorage.setItem('spotpop_token', res.token);
+      } else {
+        sessionStorage.setItem('spotpop_token', res.token);
       }
-      onLoginSuccess(res.user, res.token);
+      onLoginSuccess(res.user, res.token, rememberMe);
     } catch (err: any) {
       setError(err.message || `Instant login for @${targetUsername} failed.`);
     } finally {
@@ -234,11 +246,15 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !username || !displayName) {
-      setError('Please fill in all required fields.');
+    if (!email || !username || !displayName || !password) {
+      setError('Please fill in all required fields including password.');
       return;
     }
-    if (password && confirmPassword && password !== confirmPassword) {
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (password !== confirmPassword) {
       setError('Passwords do not match.');
       return;
     }
@@ -249,12 +265,14 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
         email,
         username,
         displayName,
-        password: password || undefined,
+        password,
       });
       if (rememberMe) {
         localStorage.setItem('spotpop_token', res.token);
+      } else {
+        sessionStorage.setItem('spotpop_token', res.token);
       }
-      onLoginSuccess(res.user, res.token);
+      onLoginSuccess(res.user, res.token, rememberMe);
     } catch (err: any) {
       setError(err.message || 'Registration failed.');
     } finally {
@@ -286,6 +304,8 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
       s.creatorName.toLowerCase() === currentUser.username.toLowerCase()
     )
     : [];
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-md overflow-y-auto">
@@ -811,7 +831,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
                         Password
                       </label>
                       <span className="text-[10px] text-slate-500">
-                        (Demo accounts can use any password)
+                        (Demo accounts: demo123)
                       </span>
                     </div>
                     <div className="relative">
@@ -1065,6 +1085,29 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({
 
               {/* 1-Tap PWA Install Card for Guests */}
               <PWAInstallButton variant="card" className="mt-4" />
+            </div>
+          )}
+
+          {/* Mobile-accessible Legal, Help & Transparency Links */}
+          {(onOpenPolicy || onOpenHelpReport) && (
+            <div className="pt-3 mt-3 border-t border-white/10 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-400">
+              {onOpenPolicy && (
+                <>
+                  <button type="button" onClick={() => { onClose(); onOpenPolicy('terms'); }} className="hover:text-white transition-colors cursor-pointer py-1">Terms</button>
+                  <span>·</span>
+                  <button type="button" onClick={() => { onClose(); onOpenPolicy('privacy'); }} className="hover:text-white transition-colors cursor-pointer py-1">Privacy</button>
+                  <span>·</span>
+                  <button type="button" onClick={() => { onClose(); onOpenPolicy('refund'); }} className="hover:text-white transition-colors cursor-pointer py-1">Refunds</button>
+                  <span>·</span>
+                  <button type="button" onClick={() => { onClose(); onOpenPolicy('content'); }} className="hover:text-white transition-colors cursor-pointer py-1">Content Policy</button>
+                </>
+              )}
+              {onOpenHelpReport && !currentUser && (
+                <>
+                  <span>·</span>
+                  <button type="button" onClick={() => { onClose(); onOpenHelpReport(); }} className="text-pink-400 hover:text-pink-300 font-semibold transition-colors cursor-pointer py-1">Help &amp; Report</button>
+                </>
+              )}
             </div>
           )}
         </div>

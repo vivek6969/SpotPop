@@ -1,6 +1,16 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import type { Spot, User, Order, ModerationReport, ActivityEvent, CanvasStats, ProductTier, Comment, FollowRelation, FollowStatus } from '../src/types/index.ts';
+
+function hashSeedPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+const DEMO_SEED_HASH = hashSeedPassword('demo123');
+const TEST_SEED_HASH = hashSeedPassword('test123');
 import { PRODUCTS } from '../src/types/index.ts';
 import { SpatialIndex } from './spatialIndex.ts';
 import { imageService } from './imageService.ts';
@@ -23,7 +33,9 @@ interface DatabaseSchema {
   };
 }
 
-const DB_FILE = path.resolve(process.cwd(), 'server-db.json');
+const DB_FILE = process.env.SPOTPOP_DB_FILE
+  ? path.resolve(process.env.SPOTPOP_DB_FILE)
+  : path.resolve(process.cwd(), 'server-db.json');
 
 // Initial seed data inspired directly by SpotPop canvas screenshot
 const INITIAL_SPOTS: Spot[] = [
@@ -34,26 +46,27 @@ const INITIAL_SPOTS: Spot[] = [
     slug: 'spotpop-origin',
     tier: 'big_pop',
     x: 0,
-    y: 160,
-    width: 290,
-    height: 140,
-    rotation: -2,
-    shape: 'graffiti',
-    background: 'linear-gradient(135deg, #FF1493, #FF007F)',
+    y: 0,
+    width: 480,
+    height: 316,
+    rotation: 0,
+    shape: 'transparent',
+    background: 'transparent',
+    isPermanentCenter: true,
+    isLocked: false,
     content: {
-      headline: 'SPOTPOP',
-      text: 'CLAIM YOUR SPOT ON THE INTERNET',
-      author: 'SpotPop HQ',
+      isPermanentCenter: true,
+      imageUrl: '/assets/spotpop-centerpiece.png',
+      imageFit: 'contain',
+      photoAdjustments: { aspectRatio: 'full' },
       textColor: '#FFFFFF',
-      fontFamily: 'Permanent Marker',
-      fontSize: 34,
+      fontFamily: 'Outfit',
+      fontSize: 24,
       alignment: 'center',
-      stickers: [
-        { id: 'stk_1', emojiOrIcon: '🎯', x: 20, y: 15, size: 28, rotation: -12 },
-        { id: 'stk_2', emojiOrIcon: '✨', x: 245, y: 85, size: 24, rotation: 15 },
-      ],
-      frameStyle: 'neon',
+      stickers: [],
+      frameStyle: 'none',
       badge: 'ORIGIN',
+      description: 'SpotPop — Buy a Pop. Claim your Spot on the Internet.',
     },
     createdAt: '2026-11-01T10:00:00.000Z',
     status: 'published',
@@ -696,6 +709,7 @@ const INITIAL_USERS: User[] = [
     role: 'admin',
     createdAt: '2026-11-01T00:00:00.000Z',
     ownedSpotIds: ['sp_spotpop_hero'],
+    passwordHash: DEMO_SEED_HASH,
   },
   {
     id: 'usr_vivek',
@@ -706,6 +720,7 @@ const INITIAL_USERS: User[] = [
     role: 'user',
     createdAt: '2026-11-03T09:00:00.000Z',
     ownedSpotIds: ['sp_vivek_polaroid'],
+    passwordHash: DEMO_SEED_HASH,
   },
   {
     id: 'usr_riya',
@@ -715,8 +730,9 @@ const INITIAL_USERS: User[] = [
     role: 'user',
     createdAt: '2026-11-02T14:00:00.000Z',
     ownedSpotIds: ['sp_riya_kabir'],
+    passwordHash: DEMO_SEED_HASH,
   },
-  ...TEST_USERS,
+  ...TEST_USERS.map(u => ({ ...u, passwordHash: TEST_SEED_HASH })),
 ];
 
 const INITIAL_ACTIVITY: ActivityEvent[] = [
@@ -826,6 +842,26 @@ class Database {
           }
         }
 
+        // Ensure seeded demo/admin accounts & test users exist and have salted password hashes in non-production
+        let didSeedUsers = false;
+        if (process.env.NODE_ENV !== 'production') {
+          const coreDemoSeeds = INITIAL_USERS.filter(u => ['usr_admin', 'usr_vivek', 'usr_riya'].includes(u.id));
+          for (const seedUser of coreDemoSeeds) {
+            const existing = parsed.users.find((u: any) =>
+              u.id?.toLowerCase() === seedUser.id.toLowerCase() ||
+              u.username?.toLowerCase() === seedUser.username.toLowerCase() ||
+              u.email?.toLowerCase() === seedUser.email.toLowerCase()
+            );
+            if (!existing) {
+              parsed.users.push({ ...seedUser });
+              didSeedUsers = true;
+            } else if (!existing.passwordHash) {
+              existing.passwordHash = seedUser.passwordHash;
+              didSeedUsers = true;
+            }
+          }
+        }
+
         // Ensure 5 instant test login users (user1 .. user5) exist in database
         for (const testUser of TEST_USERS) {
           const existing = parsed.users.find((u: any) =>
@@ -836,10 +872,36 @@ class Database {
           if (!existing) {
             parsed.users.push({
               ...testUser,
-              // Pre-hashed for 'test123'
-              passwordHash: '3aa7972cdb77677f5eaf26588b346723:54eca5d2ec65959c89df656e46fd6b53011a9b445ae1c07eacc1074d4e772e71d3d2f58fb937451862de9cfb616cf0cf323f7a88d8bbb6ecf3dcce31c1afed45',
+              passwordHash: TEST_SEED_HASH,
             });
+            didSeedUsers = true;
+          } else if (process.env.NODE_ENV !== 'production' && !existing.passwordHash) {
+            existing.passwordHash = TEST_SEED_HASH;
+            didSeedUsers = true;
           }
+        }
+
+        if (didSeedUsers) {
+          this.save(parsed);
+        }
+
+        // Ensure permanent centerpiece sp_spotpop_hero is synced with official sticky-note artwork at (0, 0)
+        parsed.spots = parsed.spots || [];
+        const heroSeed = INITIAL_SPOTS.find(s => s.id === 'sp_spotpop_hero')!;
+        const existingHeroIdx = parsed.spots.findIndex((s: any) => s.id === 'sp_spotpop_hero');
+        if (existingHeroIdx >= 0) {
+          const prev = parsed.spots[existingHeroIdx];
+          parsed.spots[existingHeroIdx] = {
+            ...heroSeed,
+            viewsCount: prev.viewsCount ?? heroSeed.viewsCount,
+            sharesCount: prev.sharesCount ?? heroSeed.sharesCount,
+            likesCount: prev.likesCount ?? heroSeed.likesCount,
+            likedUserIds: prev.likedUserIds ?? heroSeed.likedUserIds,
+            commentsCount: prev.commentsCount ?? heroSeed.commentsCount,
+            connectedSpotIds: prev.connectedSpotIds ?? heroSeed.connectedSpotIds,
+          };
+        } else {
+          parsed.spots.unshift(JSON.parse(JSON.stringify(heroSeed)));
         }
 
         return parsed;
@@ -992,63 +1054,119 @@ class Database {
   }
 
   // Spots
+  private redactLockedSpot(s: Spot, resolvedCreator: string): Spot {
+    return {
+      ...s,
+      creatorName: resolvedCreator,
+      isLocked: true,
+      title: undefined,
+      description: undefined,
+      location: undefined,
+      tags: [],
+      taggedUsers: [],
+      connectedSpotIds: [],
+      nearSpotId: undefined,
+      content: {
+        headline: '',
+        text: '',
+        author: '',
+        textColor: s.content?.textColor || '#FFFFFF',
+        fontFamily: s.content?.fontFamily || 'Plus Jakarta Sans',
+        fontSize: 16,
+        alignment: 'center',
+        stickers: [],
+        frameStyle: s.content?.frameStyle || 'minimal',
+      },
+    };
+  }
+
+  private resolveSpotForViewer(
+    s: Spot,
+    rawViewer: string,
+    viewerId: string,
+    viewerUsername: string
+  ): Spot | null {
+    const isPermanent = s.id === 'sp_spotpop_hero' || Boolean(s.isPermanentCenter);
+    if (
+      !isPermanent &&
+      (s.status === 'hidden' || (s.moderationStatus && s.moderationStatus !== 'approved'))
+    ) {
+      return null;
+    }
+
+    const ownerUser = s.ownerId ? this.getUserById(s.ownerId) : null;
+    const resolvedCreator = (s.creatorName && s.creatorName !== 'Spotter')
+      ? s.creatorName
+      : (ownerUser?.username || s.creatorName || 'Spotter');
+
+    const viewerNorm = (viewerUsername || rawViewer).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const creatorNorm = resolvedCreator.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const isOwner = Boolean(
+      rawViewer &&
+      (
+        (s.ownerId && viewerId && s.ownerId.toLowerCase() === viewerId) ||
+        (s.ownerId && viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`) ||
+        (creatorNorm && creatorNorm === viewerNorm) ||
+        resolvedCreator.toLowerCase() === viewerUsername ||
+        resolvedCreator.toLowerCase() === viewerId
+      )
+    );
+
+    if (s.visibility === 'private') {
+      return isOwner ? { ...s, creatorName: resolvedCreator, isLocked: false } : null;
+    }
+
+    // If friends only, NEVER expose to unauthenticated callers
+    if (s.visibility === 'friends_only' && !rawViewer) {
+      return null;
+    }
+
+    if (isPermanent) {
+      return { ...s, creatorName: resolvedCreator, isLocked: false };
+    }
+
+    const creatorUser = s.ownerId ? ownerUser : this.getUserByUsername(resolvedCreator);
+    const isPrivateCreator = creatorUser?.isPrivate ?? false;
+
+    if (s.visibility === 'friends_only' || isPrivateCreator) {
+      if (isOwner) return { ...s, creatorName: resolvedCreator, isLocked: false };
+      if (!rawViewer) return this.redactLockedSpot(s, resolvedCreator);
+
+      const isFollowing =
+        this.isUserFollowing(viewerId, resolvedCreator) ||
+        this.isUserFollowing(viewerUsername, resolvedCreator) ||
+        (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
+
+      return isFollowing
+        ? { ...s, creatorName: resolvedCreator, isLocked: false }
+        : this.redactLockedSpot(s, resolvedCreator);
+    }
+
+    return { ...s, creatorName: resolvedCreator };
+  }
+
+  getPublicSpotForViewer(idOrSlug: string, viewerIdOrName?: string): Spot | null {
+    const rawSpot = this.getSpotByIdOrSlug(idOrSlug);
+    if (!rawSpot) return null;
+    const rawViewer = (viewerIdOrName || '').trim().toLowerCase();
+    const viewerUser = rawViewer ? (this.getUserById(rawViewer) || this.getUserByUsername(rawViewer)) : null;
+    const viewerId = viewerUser?.id.toLowerCase() || rawViewer;
+    const viewerUsername = viewerUser?.username.toLowerCase() || rawViewer;
+    return this.resolveSpotForViewer(rawSpot, rawViewer, viewerId, viewerUsername);
+  }
+
   getSpots(viewerIdOrName?: string): Spot[] {
     const rawViewer = (viewerIdOrName || '').trim().toLowerCase();
     const viewerUser = rawViewer ? (this.getUserById(rawViewer) || this.getUserByUsername(rawViewer)) : null;
     const viewerId = viewerUser?.id.toLowerCase() || rawViewer;
     const viewerUsername = viewerUser?.username.toLowerCase() || rawViewer;
 
-    return this.data.spots
-      .filter(s => s.status !== 'hidden')
-      .filter(s => {
-        // If private, only owner or creator can view
-        if (s.visibility === 'private') {
-          if (!rawViewer) return false;
-          const isOwner =
-            (s.ownerId && s.ownerId.toLowerCase() === viewerId) ||
-            s.creatorName.toLowerCase() === viewerUsername ||
-            s.creatorName.toLowerCase() === viewerId;
-          return isOwner;
-        }
-
-        // If friends only, NEVER show when logged out! Only show to owner or friends/followers
-        if (s.visibility === 'friends_only') {
-          if (!rawViewer) return false;
-          return true;
-        }
-        return true;
-      })
-      .map(s => {
-        const ownerUser = s.ownerId ? this.getUserById(s.ownerId) : null;
-        const resolvedCreator = (s.creatorName && s.creatorName !== 'Spotter')
-          ? s.creatorName
-          : (ownerUser?.username || s.creatorName || 'Spotter');
-
-        const creatorUser = s.ownerId ? ownerUser : this.getUserByUsername(resolvedCreator);
-        const isPrivateCreator = creatorUser?.isPrivate ?? false;
-
-        // If friends only or creator is private, check if viewer follows creator (accepted status) or is owner
-        if (s.visibility === 'friends_only' || isPrivateCreator) {
-          if (!rawViewer) {
-            return { ...s, creatorName: resolvedCreator, isLocked: true };
-          }
-          const viewerNorm = (viewerUsername || rawViewer).toLowerCase().replace(/[^a-z0-9]/g, '');
-          const creatorNorm = resolvedCreator.toLowerCase().replace(/[^a-z0-9]/g, '');
-          const isOwner =
-            (s.ownerId && viewerId && s.ownerId.toLowerCase() === viewerId) ||
-            (s.ownerId && viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`) ||
-            creatorNorm === viewerNorm ||
-            resolvedCreator.toLowerCase() === viewerUsername ||
-            resolvedCreator.toLowerCase() === viewerId;
-          if (isOwner) return { ...s, creatorName: resolvedCreator, isLocked: false };
-          const isFollowing =
-            this.isUserFollowing(viewerId, resolvedCreator) ||
-            this.isUserFollowing(viewerUsername, resolvedCreator) ||
-            (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
-          return { ...s, creatorName: resolvedCreator, isLocked: !isFollowing };
-        }
-        return { ...s, creatorName: resolvedCreator };
-      });
+    const results: Spot[] = [];
+    for (const s of this.data.spots) {
+      const resolved = this.resolveSpotForViewer(s, rawViewer, viewerId, viewerUsername);
+      if (resolved) results.push(resolved);
+    }
+    return results;
   }
 
   getAllSpotsForAdmin(): Spot[] {
@@ -1088,7 +1206,16 @@ class Database {
     const idx = this.data.spots.findIndex(s => s.id === id);
     if (idx === -1) return null;
     const oldSpot = this.data.spots[idx];
-    this.data.spots[idx] = { ...this.data.spots[idx], ...updates };
+    const isHero = oldSpot.id === 'sp_spotpop_hero' || Boolean(oldSpot.isPermanentCenter);
+    const merged = { ...oldSpot, ...updates };
+    if (isHero) {
+      merged.x = 0;
+      merged.y = 0;
+      merged.rotation = 0;
+      merged.isPermanentCenter = true;
+      merged.isLocked = false;
+    }
+    this.data.spots[idx] = merged;
     this.spatialIndex.insert(this.data.spots[idx]);
     this.save();
 
@@ -1104,6 +1231,9 @@ class Database {
   }
 
   deleteSpot(id: string): boolean {
+    if (id === 'sp_spotpop_hero') return false;
+    const target = this.data.spots.find(s => s.id === id);
+    if (target?.isPermanentCenter) return false;
     const initialLen = this.data.spots.length;
     this.data.spots = this.data.spots.filter(s => s.id !== id);
     if (this.data.spots.length !== initialLen) {
@@ -1147,12 +1277,13 @@ class Database {
   }
 
   deleteSpots(ids: string[]): number {
-    const idsSet = new Set(ids);
+    const filteredIds = ids.filter(id => id !== 'sp_spotpop_hero');
+    const idsSet = new Set(filteredIds);
     const initialLen = this.data.spots.length;
-    this.data.spots = this.data.spots.filter(s => !idsSet.has(s.id));
+    this.data.spots = this.data.spots.filter(s => s.id === 'sp_spotpop_hero' || s.isPermanentCenter || !idsSet.has(s.id));
     const deletedCount = initialLen - this.data.spots.length;
     if (deletedCount > 0) {
-      for (const id of ids) {
+      for (const id of filteredIds) {
         this.spatialIndex.remove(id);
       }
 
@@ -1194,8 +1325,12 @@ class Database {
 
   deleteAllSpots(): number {
     const total = this.data.spots.length;
-    this.data.spots = [];
+    const permanentHero = this.data.spots.find(s => s.id === 'sp_spotpop_hero' || s.isPermanentCenter);
+    this.data.spots = permanentHero ? [permanentHero] : [];
     this.spatialIndex.clear();
+    if (permanentHero) {
+      this.spatialIndex.insert(permanentHero);
+    }
 
     // Cascade delete ALL comments, spot-related activities, reports, etc.
     this.data.comments = [];
@@ -1354,49 +1489,12 @@ class Database {
     const viewerId = viewerUser?.id.toLowerCase() || rawViewer;
     const viewerUsername = viewerUser?.username.toLowerCase() || rawViewer;
 
-    return rawSpots
-      .filter(s => s.status !== 'hidden')
-      .filter(s => {
-        if (s.visibility === 'private') {
-          if (!rawViewer) return false;
-          return (s.ownerId && s.ownerId.toLowerCase() === viewerId) ||
-            s.creatorName.toLowerCase() === viewerUsername ||
-            s.creatorName.toLowerCase() === viewerId;
-        }
-
-        // If friends only, NEVER show when logged out!
-        if (s.visibility === 'friends_only') {
-          if (!rawViewer) return false;
-          return true;
-        }
-        return true;
-      })
-      .map(s => {
-        const ownerUser = s.ownerId ? this.getUserById(s.ownerId) : null;
-        const resolvedCreator = (s.creatorName && s.creatorName !== 'Spotter')
-          ? s.creatorName
-          : (ownerUser?.username || s.creatorName || 'Spotter');
-
-        const creatorUser = s.ownerId ? ownerUser : this.getUserByUsername(resolvedCreator);
-        const isPrivateCreator = creatorUser?.isPrivate ?? false;
-
-        if (s.visibility === 'friends_only' || isPrivateCreator) {
-          if (!rawViewer) return { ...s, creatorName: resolvedCreator, isLocked: true };
-          const viewerNorm = (viewerUsername || rawViewer).toLowerCase().replace(/[^a-z0-9]/g, '');
-          const creatorNorm = resolvedCreator.toLowerCase().replace(/[^a-z0-9]/g, '');
-          const isOwner = (s.ownerId && viewerId && s.ownerId.toLowerCase() === viewerId) ||
-            (s.ownerId && viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`) ||
-            creatorNorm === viewerNorm ||
-            resolvedCreator.toLowerCase() === viewerUsername ||
-            resolvedCreator.toLowerCase() === viewerId;
-          if (isOwner) return { ...s, creatorName: resolvedCreator, isLocked: false };
-          const isFollowing = this.isUserFollowing(viewerId, resolvedCreator) ||
-            this.isUserFollowing(viewerUsername, resolvedCreator) ||
-            (s.ownerId ? (this.isUserFollowing(viewerId, s.ownerId) || this.isUserFollowing(viewerUsername, s.ownerId)) : false);
-          return { ...s, creatorName: resolvedCreator, isLocked: !isFollowing };
-        }
-        return { ...s, creatorName: resolvedCreator };
-      });
+    const results: Spot[] = [];
+    for (const s of rawSpots) {
+      const resolved = this.resolveSpotForViewer(s, rawViewer, viewerId, viewerUsername);
+      if (resolved) results.push(resolved);
+    }
+    return results;
   }
 
   reserveCoordinate(x: number, y: number, width: number, height: number, ttlMs: number = 300000): string {
@@ -1576,6 +1674,8 @@ class Database {
     const isAtMention = raw.startsWith('@');
     const isHashtag = raw.startsWith('#');
     const clean = raw.replace(/^[@#]/, '').toLowerCase();
+    const visibleSpots = this.getSpots(viewer);
+    const unlockedSpots = visibleSpots.filter(s => !s.isLocked);
 
     // 1. Users matching
     const shouldIncludeUsers = type === 'all' || type === 'users' || isAtMention;
@@ -1583,8 +1683,7 @@ class Database {
 
     if (shouldIncludeUsers) {
       const spotsCountMap = new Map<string, number>();
-      for (const s of this.data.spots) {
-        if (s.status === 'hidden') continue;
+      for (const s of visibleSpots) {
         if (s.ownerId) spotsCountMap.set(s.ownerId, (spotsCountMap.get(s.ownerId) || 0) + 1);
         if (s.creatorName) {
           const cKey = s.creatorName.toLowerCase();
@@ -1643,8 +1742,7 @@ class Database {
         tagCounts.set(tag.toLowerCase(), 1);
       }
 
-      for (const s of this.data.spots) {
-        if (s.status === 'hidden') continue;
+      for (const s of unlockedSpots) {
         const inlineText = `${s.title || ''} ${s.description || ''} ${s.content?.title || ''} ${s.content?.description || ''}`;
         const inlineMatches = inlineText.match(/#[a-zA-Z0-9_]+/g) || [];
         const spotTags = new Set(
@@ -1681,8 +1779,7 @@ class Database {
         locCounts.set(loc, 1);
       }
 
-      for (const s of this.data.spots) {
-        if (s.status === 'hidden') continue;
+      for (const s of unlockedSpots) {
         const loc = s.location || s.content?.location;
         if (loc) {
           locCounts.set(loc, (locCounts.get(loc) || 0) + 1);
@@ -1704,9 +1801,8 @@ class Database {
     let matchingSpots: Array<{ id: string; headline: string; title?: string; creatorName: string; imageUrl?: string; tier: string }> = [];
 
     if (shouldIncludeSpots && clean) {
-      matchingSpots = this.data.spots
+      matchingSpots = unlockedSpots
         .filter(s => {
-          if (s.status === 'hidden' || s.moderationStatus !== 'approved') return false;
           const headline = (s.content?.headline || '').toLowerCase();
           const title = (s.title || s.content?.title || '').toLowerCase();
           const creator = (s.creatorName || '').toLowerCase();
@@ -2389,6 +2485,20 @@ class Database {
     });
   }
 
+  getOutgoingRequestedUsernames(followerInput: string): string[] {
+    this.data.follows = this.data.follows || [];
+    const followerId = this.normalizeUserKey(followerInput);
+    const pendingRelations = this.data.follows.filter(
+      f =>
+        f.status === 'pending' &&
+        (f.followerId.toLowerCase() === followerId.toLowerCase() || f.followerId.toLowerCase() === followerInput.toLowerCase())
+    );
+    return pendingRelations.map(r => {
+      const u = this.getUserById(r.followingId) || this.getUserByUsername(r.followingId);
+      return u?.username || r.followingId.replace(/^usr_/, '');
+    });
+  }
+
   getFollowCounts(userInput: string): { followersCount: number; followingCount: number } {
     this.data.follows = this.data.follows || [];
     const userKey = this.normalizeUserKey(userInput);
@@ -2819,17 +2929,35 @@ class Database {
       return { success: false, error: 'One or both Pops were not found' };
     }
 
-    // Permission check: user must be eligible to connect (own, tagged, or following)
-    if (userKey) {
-      const canA = this.canUserConnectSpot(userKey, spotA);
-      const canB = this.canUserConnectSpot(userKey, spotB);
-      if (!canA && !canB) {
-        return {
-          success: false,
-          error:
-            'You can only connect Pops that you created, are tagged in, or created by creators you follow.',
-        };
-      }
+    // Permission check: authentication required; user must be authorized on at least one Pop
+    // and never connect an unauthorized private or friends-only Pop
+    if (!userKey) {
+      return {
+        success: false,
+        error: 'Authentication required to connect Pops.',
+      };
+    }
+    const canA = this.canUserConnectSpot(userKey, spotA);
+    const canB = this.canUserConnectSpot(userKey, spotB);
+    if (!canA && !canB) {
+      return {
+        success: false,
+        error:
+          'You can only connect Pops that you created, are tagged in, or created by creators you follow.',
+      };
+    }
+
+    const isRestrictedSpot = (spot: Spot) => {
+      if (spot.visibility === 'private' || spot.visibility === 'friends_only') return true;
+      const owner = spot.ownerId ? this.getUserById(spot.ownerId) : this.getUserByUsername(spot.creatorName);
+      return Boolean(owner?.isPrivate);
+    };
+
+    if ((!canA && isRestrictedSpot(spotA)) || (!canB && isRestrictedSpot(spotB))) {
+      return {
+        success: false,
+        error: 'Cannot connect a private or friends-only Pop without permission.',
+      };
     }
 
     // Mutual bidirectional connection
@@ -2859,12 +2987,13 @@ class Database {
       return { success: false, error: 'One or both Pops were not found' };
     }
 
-    if (userKey) {
-      const canA = this.canUserConnectSpot(userKey, spotA);
-      const canB = this.canUserConnectSpot(userKey, spotB);
-      if (!canA && !canB) {
-        return { success: false, error: 'Permission denied to disconnect these Pops' };
-      }
+    if (!userKey) {
+      return { success: false, error: 'Authentication required to disconnect Pops.' };
+    }
+    const canA = this.canUserConnectSpot(userKey, spotA);
+    const canB = this.canUserConnectSpot(userKey, spotB);
+    if (!canA && !canB) {
+      return { success: false, error: 'Permission denied to disconnect these Pops' };
     }
 
     spotA.connectedSpotIds = (spotA.connectedSpotIds || []).filter((id) => id !== spotB.id);
@@ -2882,40 +3011,29 @@ class Database {
   }
 
   getConnectedSpots(spotId: string, viewerKey?: string): Spot[] {
-    const spot = this.getSpotByIdOrSlug(spotId);
-    if (!spot || !spot.connectedSpotIds || spot.connectedSpotIds.length === 0) {
+    const rootSpot = this.getPublicSpotForViewer(spotId, viewerKey);
+    if (!rootSpot || rootSpot.isLocked || !rootSpot.connectedSpotIds || rootSpot.connectedSpotIds.length === 0) {
       return [];
     }
 
-    const connected = spot.connectedSpotIds
-      .map((id) => this.getSpotByIdOrSlug(id))
-      .filter((s): s is Spot => !!s && s.status === 'published' && s.moderationStatus === 'approved');
-
-    // Apply visibility/privacy gating
-    return connected.map((s) => {
-      if (s.visibility === 'friends_only') {
-        const isOwner =
-          viewerKey &&
-          (viewerKey.toLowerCase() === s.creatorName.toLowerCase() ||
-            viewerKey.toLowerCase() === s.ownerId?.toLowerCase());
-        if (isOwner) return { ...s, isLocked: false };
-        const isFollowing = viewerKey ? this.isUserFollowing(viewerKey, s.creatorName) : false;
-        return { ...s, isLocked: !isFollowing };
-      }
-      return s;
-    });
+    const connected: Spot[] = [];
+    for (const id of rootSpot.connectedSpotIds) {
+      const resolved = this.getPublicSpotForViewer(id, viewerKey);
+      if (resolved) connected.push(resolved);
+    }
+    return connected;
   }
 
   getConnectableSpots(userKey: string, currentSpotId?: string): Spot[] {
     if (!userKey) return [];
-    const all = this.data.spots.filter(
-      (s) =>
-        s.status === 'published' &&
-        s.moderationStatus === 'approved' &&
-        s.id !== currentSpotId
+    const visible = this.getSpots(userKey).filter(
+      (s) => s.id !== currentSpotId && !s.isLocked
     );
+    return visible.filter((s) => this.canUserConnectSpot(userKey, s));
+  }
 
-    return all.filter((s) => this.canUserConnectSpot(userKey, s));
+  getSystemSettings() {
+    return this.data.systemSettings;
   }
 
   // System Stats
