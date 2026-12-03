@@ -4,6 +4,7 @@ import fs from 'fs';
 import http from 'http';
 import os from 'os';
 import path from 'path';
+import zlib from 'zlib';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -25,6 +26,63 @@ async function startServer() {
   const scriptSrc = isProd
     ? "script-src 'self' https://checkout.razorpay.com"
     : "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com";
+
+  // Lightweight built-in gzip compression for text/JSON/JS/CSS responses in production
+  if (isProd) {
+    app.use((req, res, next) => {
+      if (
+        req.path === '/api/spots/live' ||
+        req.path === '/api/events' ||
+        !(req.headers['accept-encoding'] || '').includes('gzip')
+      ) {
+        return next();
+      }
+      const origWrite = res.write.bind(res);
+      const origEnd = res.end.bind(res);
+      let gzipStream: zlib.Gzip | null = null;
+      let bypassed = false;
+
+      const initGzipIfCompressible = () => {
+        if (gzipStream || bypassed) return;
+        const ct = String(res.getHeader('Content-Type') || '').toLowerCase();
+        const ce = res.getHeader('Content-Encoding');
+        const isCompressible =
+          !ce &&
+          (ct.includes('text/') ||
+            ct.includes('javascript') ||
+            ct.includes('json') ||
+            ct.includes('svg'));
+        if (!isCompressible) {
+          bypassed = true;
+          return;
+        }
+        res.removeHeader('Content-Length');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        gzipStream = zlib.createGzip({ level: 6 });
+        gzipStream.on('data', (chunk) => origWrite(chunk));
+        gzipStream.on('end', () => origEnd());
+      };
+
+      res.write = ((chunk: any, encoding?: any, cb?: any) => {
+        initGzipIfCompressible();
+        if (gzipStream) return gzipStream.write(chunk, encoding, cb);
+        return origWrite(chunk, encoding, cb);
+      }) as typeof res.write;
+
+      res.end = ((chunk?: any, encoding?: any, cb?: any) => {
+        initGzipIfCompressible();
+        if (gzipStream) {
+          if (chunk) gzipStream.write(chunk, encoding);
+          gzipStream.end(cb);
+          return res;
+        }
+        return origEnd(chunk, encoding, cb);
+      }) as typeof res.end;
+
+      next();
+    });
+  }
 
   // Global Security Headers (applied to all routes including /uploads and /api)
   app.use((_req, res, next) => {
