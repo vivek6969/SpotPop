@@ -4,6 +4,7 @@ import path from 'path';
 import sharp from 'sharp';
 import { storage } from './storage.ts';
 import { checkServerImageSafety } from './safetyService.ts';
+import { getSettings } from './settings.ts';
 
 export interface ImageVariantInfo {
   key: string;
@@ -45,7 +46,9 @@ export interface StorageReport {
   storageProviderName: string;
 }
 
-const REGISTRY_FILE = path.resolve(process.cwd(), 'uploads', 'image-registry.json');
+function getRegistryFile(): string {
+  return path.resolve(getSettings().SPOTPOP_UPLOADS_DIR, 'image-registry.json');
+}
 const SHARP_PIXEL_LIMIT = 25_000_000;
 const ALLOWED_SHARP_FORMATS = new Set(['jpeg', 'png', 'webp', 'gif', 'heif']);
 const MAX_CONCURRENT_IMAGE_JOBS = 4;
@@ -82,8 +85,9 @@ export class ImageService {
 
   private loadRegistry(): void {
     try {
-      if (fs.existsSync(REGISTRY_FILE)) {
-        const raw = fs.readFileSync(REGISTRY_FILE, 'utf-8');
+      const registryFile = getRegistryFile();
+      if (fs.existsSync(registryFile)) {
+        const raw = fs.readFileSync(registryFile, 'utf-8');
         const data = JSON.parse(raw);
         if (data.assets) {
           for (const asset of data.assets) {
@@ -97,7 +101,7 @@ export class ImageService {
 
             if (isGifAsset) {
               const hash = asset.hash;
-              const diskDir = path.resolve(process.cwd(), 'uploads', 'images', hash);
+              const diskDir = path.resolve(getSettings().SPOTPOP_UPLOADS_DIR, 'images', hash);
               const animPath = path.join(diskDir, 'animated.gif');
               const origPath = path.join(diskDir, 'original.gif');
 
@@ -137,7 +141,8 @@ export class ImageService {
 
   private saveRegistry(): void {
     try {
-      const dir = path.dirname(REGISTRY_FILE);
+      const registryFile = getRegistryFile();
+      const dir = path.dirname(registryFile);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       const payload = {
         assets: Array.from(this.registry.values()),
@@ -145,9 +150,9 @@ export class ImageService {
         duplicateBytesSaved: this.duplicateBytesSaved,
         updatedAt: new Date().toISOString(),
       };
-      const tmpRegistry = `${REGISTRY_FILE}.tmp.${Date.now()}`;
+      const tmpRegistry = `${registryFile}.tmp.${Date.now()}`;
       fs.writeFileSync(tmpRegistry, JSON.stringify(payload, null, 2), 'utf-8');
-      fs.renameSync(tmpRegistry, REGISTRY_FILE);
+      fs.renameSync(tmpRegistry, registryFile);
     } catch (e) {
       console.error('Failed to save image registry', e);
     }
@@ -205,7 +210,7 @@ export class ImageService {
               console.log('[ImageService] Successfully recovered embedded JPEG stream from phone container!');
               return potentialJpeg;
             }
-          } catch {}
+          } catch { }
         }
 
         // If recovery was not possible, throw user-friendly error
@@ -301,7 +306,7 @@ export class ImageService {
       if (existingIsGif) {
         const gifKey = `${hash}/animated.gif`;
         const gifUrl = `/uploads/images/${hash}/animated.gif`;
-        const diskDir = path.resolve(process.cwd(), 'uploads', 'images', hash);
+        const diskDir = path.resolve(getSettings().SPOTPOP_UPLOADS_DIR, 'images', hash);
         const animPath = path.join(diskDir, 'animated.gif');
         const origPath = path.join(diskDir, 'original.gif');
 
@@ -310,7 +315,7 @@ export class ImageService {
             fs.writeFileSync(animPath, buffer);
           }
         } catch {
-          try { fs.writeFileSync(animPath, buffer); } catch {}
+          try { fs.writeFileSync(animPath, buffer); } catch { }
         }
 
         existing.mimeType = 'image/gif';
@@ -498,7 +503,7 @@ export class ImageService {
    * and strips redundant files (original.*, highres.webp, thumb.webp) from active ones.
    */
   cleanupOrphans(referencedHashes: Set<string>): { deletedCount: number; freedBytes: number } {
-    const imagesDir = path.resolve(process.cwd(), 'uploads', 'images');
+    const imagesDir = path.resolve(getSettings().SPOTPOP_UPLOADS_DIR, 'images');
     let deletedCount = 0;
     let freedBytes = 0;
 
@@ -574,7 +579,7 @@ export class ImageService {
           total += fs.statSync(fullPath).size;
         }
       }
-    } catch {}
+    } catch { }
     return total;
   }
 

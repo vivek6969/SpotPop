@@ -96,6 +96,9 @@ export interface SpotPopSettings {
   GEMINI_API_KEY: string;
   SPOTPOP_MODERATION_API_URL: string;
   SPOTPOP_MODERATION_API_KEY: string;
+  SPOTPOP_DATA_DIR: string;
+  SPOTPOP_UPLOADS_DIR: string;
+  SPOTPOP_BACKUPS_DIR: string;
   SPOTPOP_DB_FILE: string;
 }
 
@@ -145,6 +148,13 @@ export function getSettings(): SpotPopSettings {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY?.trim() || '',
     SPOTPOP_MODERATION_API_URL: process.env.SPOTPOP_MODERATION_API_URL?.trim() || '',
     SPOTPOP_MODERATION_API_KEY: process.env.SPOTPOP_MODERATION_API_KEY?.trim() || '',
+    SPOTPOP_DATA_DIR: process.env.SPOTPOP_DATA_DIR?.trim() || process.cwd(),
+    SPOTPOP_UPLOADS_DIR:
+      process.env.SPOTPOP_UPLOADS_DIR?.trim() ||
+      path.resolve(process.env.SPOTPOP_DATA_DIR?.trim() || process.cwd(), 'uploads'),
+    SPOTPOP_BACKUPS_DIR:
+      process.env.SPOTPOP_BACKUPS_DIR?.trim() ||
+      path.resolve(process.env.SPOTPOP_DATA_DIR?.trim() || process.cwd(), 'backups'),
     SPOTPOP_DB_FILE: process.env.SPOTPOP_DB_FILE?.trim() || '',
   };
 }

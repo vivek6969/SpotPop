@@ -2,8 +2,11 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { SpotAudio } from '../src/types/index.ts';
+import { getSettings } from './settings.ts';
 
-const AUDIO_DIR = path.resolve(process.cwd(), 'uploads', 'audio');
+function getAudioDir(): string {
+  return path.resolve(getSettings().SPOTPOP_UPLOADS_DIR, 'audio');
+}
 
 // Max audio size: 500 KB
 export const MAX_AUDIO_BYTES = 500 * 1024;
@@ -11,14 +14,12 @@ export const MAX_AUDIO_BYTES = 500 * 1024;
 export const MAX_AUDIO_DURATION_SECONDS = 15.5;
 
 export class AudioService {
-  constructor() {
-    this.ensureDirectory();
-  }
-
-  private ensureDirectory(): void {
-    if (!fs.existsSync(AUDIO_DIR)) {
-      fs.mkdirSync(AUDIO_DIR, { recursive: true });
+  private ensureDirectory(): string {
+    const dir = getAudioDir();
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
     }
+    return dir;
   }
 
   /**
@@ -129,7 +130,8 @@ export class AudioService {
     // Generate unique content hash
     const hash = crypto.createHash('sha256').update(buffer).digest('hex').substring(0, 12);
     const storageKey = `aud_${Date.now()}_${hash}${ext}`;
-    const filePath = path.join(AUDIO_DIR, storageKey);
+    const audioDir = this.ensureDirectory();
+    const filePath = path.join(audioDir, storageKey);
 
     await fs.promises.writeFile(filePath, buffer);
 
@@ -152,7 +154,7 @@ export class AudioService {
     this.ensureDirectory();
     try {
       const cleanKey = path.basename(storageKeyOrUrl);
-      const filePath = path.join(AUDIO_DIR, cleanKey);
+      const filePath = path.join(getAudioDir(), cleanKey);
       if (fs.existsSync(filePath)) {
         fs.unlinkSync(filePath);
         return true;
@@ -167,18 +169,19 @@ export class AudioService {
    * Safely delete orphaned audio files that are not referenced by any published Big Pop.
    */
   cleanOrphanedAudio(activeKeys: Set<string>, forceAll: boolean = false): { deletedCount: number; freedBytes: number } {
-    this.ensureDirectory();
+    const audioDir = getAudioDir();
+    if (!fs.existsSync(audioDir)) return { deletedCount: 0, freedBytes: 0 };
     let deletedCount = 0;
     let freedBytes = 0;
 
     try {
-      const files = fs.readdirSync(AUDIO_DIR);
+      const files = fs.readdirSync(audioDir);
       const now = Date.now();
       const ONE_HOUR_MS = 60 * 60 * 1000;
 
       for (const file of files) {
         if (!activeKeys.has(file)) {
-          const filePath = path.join(AUDIO_DIR, file);
+          const filePath = path.join(audioDir, file);
           try {
             const stats = fs.statSync(filePath);
             // Protect recent uploads unless forced

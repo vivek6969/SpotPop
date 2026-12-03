@@ -432,4 +432,73 @@ describe('V1 Release Hardening Regression Suite', () => {
       process.env.ACCEPT_PAYMENT = prevAccept;
     }
   });
+
+  it('separates CloudflareR2StorageProvider from local disk and never falls back silently on R2 error', async () => {
+    const { createStorageProvider, CloudflareR2StorageProvider, LocalStorageProvider } = await import('../server/storage');
+    const prevEnv = {
+      R2_ACCOUNT_ID: process.env.R2_ACCOUNT_ID,
+      R2_ACCESS_KEY_ID: process.env.R2_ACCESS_KEY_ID,
+      R2_SECRET_ACCESS_KEY: process.env.R2_SECRET_ACCESS_KEY,
+      R2_BUCKET_NAME: process.env.R2_BUCKET_NAME,
+      R2_PUBLIC_URL: process.env.R2_PUBLIC_URL,
+      SPOTPOP_UPLOADS_DIR: process.env.SPOTPOP_UPLOADS_DIR,
+    };
+
+    const isolatedUploads = path.join(tempDir, 'r2-should-not-create');
+    process.env.SPOTPOP_UPLOADS_DIR = isolatedUploads;
+    process.env.R2_ACCOUNT_ID = 'acct_test';
+    process.env.R2_ACCESS_KEY_ID = 'key_test';
+    process.env.R2_SECRET_ACCESS_KEY = 'secret_test';
+    process.env.R2_BUCKET_NAME = 'spotpop-test';
+    process.env.R2_PUBLIC_URL = 'https://cdn.spotpop.in';
+
+    const origFetch = globalThis.fetch;
+    try {
+      const r2Provider = createStorageProvider();
+      assert.ok(r2Provider instanceof CloudflareR2StorageProvider);
+      assert.strictEqual(fs.existsSync(isolatedUploads), false, 'R2 init must NOT create local uploads dir');
+
+      // Mock R2 failure: must reject explicitly, never silently fall back to local disk
+      globalThis.fetch = (async () => new Response('R2 Down', { status: 503 })) as typeof fetch;
+      await assert.rejects(
+        () => r2Provider.save('abc/preview.webp', Buffer.from('test'), 'image/webp'),
+        /Cloudflare R2 PUT failed \(503\)/
+      );
+      assert.strictEqual(fs.existsSync(isolatedUploads), false, 'R2 failure must NOT write to local disk');
+
+      // Mock R2 success for save/get/exists/delete
+      globalThis.fetch = (async (_url: any, init?: RequestInit) => {
+        const m = (init?.method || 'GET').toUpperCase();
+        if (m === 'PUT') return new Response(null, { status: 200 });
+        if (m === 'GET') return new Response(Buffer.from('hello-r2'), { status: 200 });
+        if (m === 'HEAD') return new Response(null, { status: 200 });
+        if (m === 'DELETE') return new Response(null, { status: 204 });
+        return new Response('', { status: 404 });
+      }) as typeof fetch;
+
+      const url = await r2Provider.save('abc/preview.webp', Buffer.from('hello-r2'), 'image/webp');
+      assert.strictEqual(url, 'https://cdn.spotpop.in/abc/preview.webp');
+      assert.strictEqual((await r2Provider.get('abc/preview.webp'))?.toString(), 'hello-r2');
+      assert.strictEqual(await r2Provider.exists('abc/preview.webp'), true);
+      assert.strictEqual(await r2Provider.delete('abc/preview.webp'), true);
+
+      // Without R2 credentials, LocalStorageProvider uses configurable SPOTPOP_UPLOADS_DIR
+      delete process.env.R2_ACCOUNT_ID;
+      const localProvider = createStorageProvider();
+      assert.ok(localProvider instanceof LocalStorageProvider);
+      const localUrl = await localProvider.save('xyz/thumb.webp', Buffer.from('local-bytes'), 'image/webp');
+      assert.strictEqual(localUrl, '/uploads/images/xyz/thumb.webp');
+      assert.strictEqual((await localProvider.get('xyz/thumb.webp'))?.toString(), 'local-bytes');
+      assert.strictEqual(await localProvider.delete('xyz/thumb.webp'), true);
+    } finally {
+      globalThis.fetch = origFetch;
+      Object.assign(process.env, prevEnv);
+      if (prevEnv.R2_ACCOUNT_ID === undefined) delete process.env.R2_ACCOUNT_ID;
+      if (prevEnv.R2_ACCESS_KEY_ID === undefined) delete process.env.R2_ACCESS_KEY_ID;
+      if (prevEnv.R2_SECRET_ACCESS_KEY === undefined) delete process.env.R2_SECRET_ACCESS_KEY;
+      if (prevEnv.R2_BUCKET_NAME === undefined) delete process.env.R2_BUCKET_NAME;
+      if (prevEnv.R2_PUBLIC_URL === undefined) delete process.env.R2_PUBLIC_URL;
+      if (prevEnv.SPOTPOP_UPLOADS_DIR === undefined) delete process.env.SPOTPOP_UPLOADS_DIR;
+    }
+  });
 });

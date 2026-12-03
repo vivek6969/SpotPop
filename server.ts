@@ -10,6 +10,8 @@ import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './server/api.ts';
 import { db } from './server/database.ts';
 import { migrateBase64Images } from './server/migrateImages.ts';
+import { getSettings } from './server/settings.ts';
+import { isR2Configured } from './server/storage.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,8 +56,8 @@ async function startServer() {
   }
 
   // Static uploads directory with 1-year immutable caching for zero-egress/low-latency delivery
-  const uploadsPath = path.resolve(__dirname, 'uploads');
-  if (!fs.existsSync(uploadsPath)) {
+  const uploadsPath = path.resolve(getSettings().SPOTPOP_UPLOADS_DIR);
+  if (!isR2Configured() && !fs.existsSync(uploadsPath)) {
     fs.mkdirSync(uploadsPath, { recursive: true });
   }
 

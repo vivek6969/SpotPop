@@ -64,7 +64,7 @@ interface DatabaseSchema {
 
 const DB_FILE = process.env.SPOTPOP_DB_FILE
   ? path.resolve(process.env.SPOTPOP_DB_FILE)
-  : path.resolve(process.cwd(), 'server-db.json');
+  : path.resolve(getSettings().SPOTPOP_DATA_DIR, 'server-db.json');
 
 // Initial seed data inspired directly by SpotPop canvas screenshot
 const INITIAL_SPOTS: Spot[] = [
@@ -165,55 +165,55 @@ class Database {
           }
         }
       }
-      if (totpSecret && existingAdmin.totpSecret !== totpSecret) {
-        existingAdmin.totpSecret = totpSecret;
-        changed = true;
+        if (totpSecret && existingAdmin.totpSecret !== totpSecret) {
+          existingAdmin.totpSecret = totpSecret;
+          changed = true;
+        }
+        if (changed) {
+          console.log(`[Security] Synced admin account "${existingAdmin.username}" from .env settings.`);
+        }
+        return changed;
       }
-      if (changed) {
-        console.log(`[Security] Synced admin account "${existingAdmin.username}" from .env settings.`);
-      }
-      return changed;
-    }
 
-    if (!username || !email || (!password && !passwordHashEnv)) {
-      const msg =
-        '[Security] No admin user exists in database and SPOTPOP_ADMIN_USERNAME / SPOTPOP_ADMIN_EMAIL / SPOTPOP_ADMIN_PASSWORD(_HASH) are not configured. No default admin was created.';
-      if (process.env.NODE_ENV === 'production') {
-        console.error(msg);
-      } else {
-        console.warn(msg);
-      }
-      return false;
-    }
-
-    let finalHash = passwordHashEnv;
-    if (!finalHash && password) {
-      const strength = validatePasswordStrength(password, true);
-      if (!strength.valid) {
-        console.error(`[Security] SPOTPOP_ADMIN_PASSWORD failed strength check: ${strength.error}`);
+      if (!username || !email || (!password && !passwordHashEnv)) {
+        const msg =
+          '[Security] No admin user exists in database and SPOTPOP_ADMIN_USERNAME / SPOTPOP_ADMIN_EMAIL / SPOTPOP_ADMIN_PASSWORD(_HASH) are not configured. No default admin was created.';
+        if (process.env.NODE_ENV === 'production') {
+          console.error(msg);
+        } else {
+          console.warn(msg);
+        }
         return false;
       }
-      finalHash = hashPassword(password);
+
+      let finalHash = passwordHashEnv;
+      if (!finalHash && password) {
+        const strength = validatePasswordStrength(password, true);
+        if (!strength.valid) {
+          console.error(`[Security] SPOTPOP_ADMIN_PASSWORD failed strength check: ${strength.error}`);
+          return false;
+        }
+        finalHash = hashPassword(password);
+      }
+
+      if (!finalHash) return false;
+
+      const adminUser: User = {
+        id: 'usr_admin',
+        email: email.toLowerCase(),
+        username,
+        displayName: 'SpotPop Admin',
+        role: 'admin',
+        passwordHash: finalHash,
+        ...(totpSecret ? { totpSecret } : {}),
+        createdAt: new Date().toISOString(),
+        ownedSpotIds: ['sp_spotpop_hero'],
+      };
+
+      data.users.push(adminUser);
+      console.log(`[Security] Bootstrapped admin account "${username}" from environment.`);
+      return true;
     }
-
-    if (!finalHash) return false;
-
-    const adminUser: User = {
-      id: 'usr_admin',
-      email: email.toLowerCase(),
-      username,
-      displayName: 'SpotPop Admin',
-      role: 'admin',
-      passwordHash: finalHash,
-      ...(totpSecret ? { totpSecret } : {}),
-      createdAt: new Date().toISOString(),
-      ownedSpotIds: ['sp_spotpop_hero'],
-    };
-
-    data.users.push(adminUser);
-    console.log(`[Security] Bootstrapped admin account "${username}" from environment.`);
-    return true;
-  }
 
   private load(): DatabaseSchema {
     if (!this.isPersistent) {
@@ -379,7 +379,7 @@ class Database {
   public createBackup(): string | null {
     if (!this.isPersistent) return null;
     try {
-      const backupDir = path.resolve(process.cwd(), 'backups');
+      const backupDir = path.resolve(getSettings().SPOTPOP_BACKUPS_DIR);
       if (!fs.existsSync(backupDir)) {
         fs.mkdirSync(backupDir, { recursive: true });
       }
@@ -407,7 +407,7 @@ class Database {
 
   public getBackupsList(): { filename: string; sizeBytes: number; createdAt: string }[] {
     try {
-      const backupDir = path.resolve(process.cwd(), 'backups');
+      const backupDir = path.resolve(getSettings().SPOTPOP_BACKUPS_DIR);
       if (!fs.existsSync(backupDir)) return [];
       const files = fs.readdirSync(backupDir).filter(f => f.endsWith('.json'));
       return files.map(file => {
@@ -426,7 +426,7 @@ class Database {
 
   public restoreBackup(filename: string): boolean {
     try {
-      const backupDir = path.resolve(process.cwd(), 'backups');
+      const backupDir = path.resolve(getSettings().SPOTPOP_BACKUPS_DIR);
       const safeFilename = path.basename(filename);
       const targetPath = path.join(backupDir, safeFilename);
       if (!targetPath.startsWith(backupDir) || !fs.existsSync(targetPath)) return false;
