@@ -25,11 +25,11 @@ export const RetouchTab: React.FC<RetouchTabProps> = ({
 
   const handleAutoBeautify = () => {
     updatePhotoAdjustments({
-      blemishRemoval: 40,
-      faceGlow: 30,
-      teethWhitening: 45,
-      brightness: (adj.brightness || 0) + 8,
-      contrast: (adj.contrast || 0) + 5,
+      blemishRemoval: Math.max(adj.blemishRemoval || 0, 40),
+      faceGlow: Math.max(adj.faceGlow || 0, 30),
+      teethWhitening: Math.max(adj.teethWhitening || 0, 45),
+      brightness: Math.min(18, Math.max(adj.brightness || 0, 8)),
+      contrast: Math.min(15, Math.max(adj.contrast || 0, 5)),
     });
   };
 

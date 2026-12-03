@@ -3,6 +3,7 @@ import { Spot, CanvasStats, ActivityEvent, ProductTier, Order, User, ModerationR
 const API_BASE = '/api';
 
 let csrfToken: string | null = null;
+let adminCsrfToken: string | null = null;
 
 function readCsrfCookie(): string | null {
   if (typeof document === 'undefined') return null;
@@ -10,11 +11,15 @@ function readCsrfCookie(): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-function syncCsrfTokenFromPayload(data: unknown): void {
+function syncCsrfTokenFromPayload(data: unknown, isAdmin = false): void {
   if (data && typeof data === 'object' && 'csrfToken' in data) {
     const token = (data as { csrfToken?: unknown }).csrfToken;
     if (typeof token === 'string' && token.length > 0) {
-      csrfToken = token;
+      if (isAdmin) {
+        adminCsrfToken = token;
+      } else {
+        csrfToken = token;
+      }
     }
   }
 }
@@ -50,7 +55,8 @@ async function apiFetch(input: string, init: RequestInit = {}): Promise<Response
   const headers = new Headers(init.headers || {});
 
   if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
-    const token = await ensureCsrfToken();
+    const isAdminReq = input.startsWith(`${API_BASE}/admin`);
+    const token = (isAdminReq && adminCsrfToken) ? adminCsrfToken : await ensureCsrfToken();
     if (token && !headers.has('X-CSRF-Token')) {
       headers.set('X-CSRF-Token', token);
     }
@@ -435,7 +441,7 @@ export const api = {
     spotDraft: Partial<Spot>;
     creatorName: string;
     token?: string;
-  }): Promise<{ order: Order; razorpayConfig: any }> {
+  }): Promise<{ order: Order; razorpayConfig?: any; bypassPayment?: boolean; spot?: Spot }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (params.token) headers['Authorization'] = `Bearer ${params.token}`;
 
@@ -586,6 +592,8 @@ export const api = {
     } catch {
       // Ignore network errors on logout
     }
+    csrfToken = null;
+    adminCsrfToken = null;
   },
 
   // User Spot Management (See, Update, Delete own pops)
@@ -797,7 +805,7 @@ export const api = {
       throw new Error(err.error || 'Admin login failed');
     }
     const data = await res.json();
-    syncCsrfTokenFromPayload(data);
+    syncCsrfTokenFromPayload(data, true);
     return data;
   },
 
@@ -812,7 +820,7 @@ export const api = {
       throw error;
     }
     const data = await res.json();
-    syncCsrfTokenFromPayload(data);
+    syncCsrfTokenFromPayload(data, true);
     return data;
   },
 
@@ -825,6 +833,7 @@ export const api = {
     } catch {
       // Ignore network errors on admin logout
     }
+    adminCsrfToken = null;
   },
 
   async getAdminAuditLogs(): Promise<{ logs: any[] }> {

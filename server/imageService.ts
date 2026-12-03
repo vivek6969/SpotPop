@@ -48,6 +48,28 @@ export interface StorageReport {
 const REGISTRY_FILE = path.resolve(process.cwd(), 'uploads', 'image-registry.json');
 const SHARP_PIXEL_LIMIT = 25_000_000;
 const ALLOWED_SHARP_FORMATS = new Set(['jpeg', 'png', 'webp', 'gif', 'heif']);
+const MAX_CONCURRENT_IMAGE_JOBS = 4;
+
+// Cap libvips native memory cache & thread pool so concurrent uploads stay low-RAM
+sharp.cache({ memory: 20, files: 10, items: 50 });
+sharp.concurrency(2);
+
+let activeImageJobs = 0;
+const imageJobQueue: Array<() => void> = [];
+
+async function withImageConcurrencyLimit<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeImageJobs >= MAX_CONCURRENT_IMAGE_JOBS) {
+    await new Promise<void>((resolve) => imageJobQueue.push(resolve));
+  }
+  activeImageJobs++;
+  try {
+    return await fn();
+  } finally {
+    activeImageJobs--;
+    const next = imageJobQueue.shift();
+    if (next) next();
+  }
+}
 
 export class ImageService {
   private registry: Map<string, ImageAssetRecord> = new Map();
@@ -123,7 +145,9 @@ export class ImageService {
         duplicateBytesSaved: this.duplicateBytesSaved,
         updatedAt: new Date().toISOString(),
       };
-      fs.writeFileSync(REGISTRY_FILE, JSON.stringify(payload, null, 2), 'utf-8');
+      const tmpRegistry = `${REGISTRY_FILE}.tmp.${Date.now()}`;
+      fs.writeFileSync(tmpRegistry, JSON.stringify(payload, null, 2), 'utf-8');
+      fs.renameSync(tmpRegistry, REGISTRY_FILE);
     } catch (e) {
       console.error('Failed to save image registry', e);
     }
@@ -202,6 +226,22 @@ export class ImageService {
    * and stores only URLs and metadata in the catalog.
    */
   async processAndStore(
+    input: Buffer | string,
+    filename: string = 'image.jpg'
+  ): Promise<{
+    imageUrl: string;
+    thumbnailUrl: string;
+    highResUrl: string;
+    hash: string;
+    width: number;
+    height: number;
+    size: number;
+    isDuplicate: boolean;
+  }> {
+    return withImageConcurrencyLimit(() => this.processAndStoreInternal(input, filename));
+  }
+
+  private async processAndStoreInternal(
     input: Buffer | string,
     filename: string = 'image.jpg'
   ): Promise<{
@@ -307,36 +347,32 @@ export class ImageService {
       };
     }
 
-    // 2. SPECIAL HANDLING: Full Animated GIF Support (before Sharp, so large/complex GIFs never fail Sharp pixel limits)
+    // 2. SPECIAL HANDLING: Full Animated GIF Support (validated & re-encoded via Sharp to strip trailing payloads)
     if (isBufferGif) {
-      let gifWidth = 500;
-      let gifHeight = 500;
-      try {
-        // GIF87a / GIF89a header stores width at bytes 6..7 and height at bytes 8..9 (little-endian)
-        if (buffer.length >= 10) {
-          const w = buffer.readUInt16LE(6);
-          const h = buffer.readUInt16LE(8);
-          if (w > 0 && h > 0) {
-            gifWidth = w;
-            gifHeight = h;
-          }
-        }
-      } catch {}
+      const gifMeta = await sharp(buffer, { animated: true, limitInputPixels: SHARP_PIXEL_LIMIT }).metadata();
+      const gifWidth = gifMeta.width || 500;
+      const gifHeight = gifMeta.pageHeight || gifMeta.height || 500;
+      if (gifWidth > 4096 || gifHeight > 4096 || gifWidth * gifHeight > SHARP_PIXEL_LIMIT) {
+        throw new Error('GIF dimensions exceed maximum allowed limits (4096x4096).');
+      }
+      const sanitizedGifBuffer = await sharp(buffer, { animated: true, limitInputPixels: SHARP_PIXEL_LIMIT })
+        .gif()
+        .toBuffer();
 
       const gifKey = `${hash}/animated.gif`;
-      const gifUrl = await storage.save(gifKey, buffer, 'image/gif');
+      const gifUrl = await storage.save(gifKey, sanitizedGifBuffer, 'image/gif');
 
       const record: ImageAssetRecord = {
         hash,
-        originalSize: buffer.length,
+        originalSize: sanitizedGifBuffer.length,
         mimeType: 'image/gif',
         width: gifWidth,
         height: gifHeight,
         variants: {
-          thumb: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
-          preview: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
-          highres: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
-          original: { key: gifKey, url: gifUrl, size: buffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          thumb: { key: gifKey, url: gifUrl, size: sanitizedGifBuffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          preview: { key: gifKey, url: gifUrl, size: sanitizedGifBuffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          highres: { key: gifKey, url: gifUrl, size: sanitizedGifBuffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
+          original: { key: gifKey, url: gifUrl, size: sanitizedGifBuffer.length, width: gifWidth, height: gifHeight, format: 'gif' },
         },
         refCount: 1,
         createdAt: new Date().toISOString(),
@@ -352,7 +388,7 @@ export class ImageService {
         hash,
         width: gifWidth,
         height: gifHeight,
-        size: buffer.length,
+        size: sanitizedGifBuffer.length,
         isDuplicate: false,
       };
     }

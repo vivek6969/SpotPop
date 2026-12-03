@@ -87,7 +87,10 @@ export const HelpReportModal: React.FC<HelpReportModalProps> = ({
       onClick={handleResetAndClose}
     >
       <div
-        className="relative w-full max-w-lg bg-[#0f111a]/95 border border-white/10 rounded-[28px] shadow-[0_25px_70px_rgba(0,0,0,0.85)] overflow-hidden backdrop-blur-2xl text-slate-100"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Help and Report Issue"
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[#0f111a]/95 border border-white/10 rounded-[28px] shadow-[0_25px_70px_rgba(0,0,0,0.85)] backdrop-blur-2xl text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

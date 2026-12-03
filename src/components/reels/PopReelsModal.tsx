@@ -933,7 +933,31 @@ export const PopReelsModal: React.FC<PopReelsModalProps> = ({
   };
 
   const currentSpot = displaySpots[activeIndex];
-  if (!isOpen || displaySpots.length === 0) return null;
+  if (!isOpen) return null;
+  if (displaySpots.length === 0) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Pop Stories"
+        className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-6 font-sans"
+      >
+        <div className="max-w-sm w-full rounded-2xl bg-[#12141F] border border-white/15 p-6 text-center shadow-2xl">
+          <p className="text-base font-bold text-white font-outfit">No Pop Stories Yet</p>
+          <p className="mt-2 text-xs text-slate-400">
+            Claim a Pop on the canvas or check back soon to browse vertical stories.
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="mt-4 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition-colors cursor-pointer"
+          >
+            Back to Canvas
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center select-none overflow-hidden touch-none font-sans">

@@ -117,9 +117,20 @@ export function getPhotoFilterStyle(adj?: PhotoAdjustments): { filter: string; t
   const teethFilter = adj.teethWhitening ? `brightness(${1 + adj.teethWhitening * 0.003}) saturate(${1 - adj.teethWhitening * 0.002})` : '';
   const skinBlurAmount = ((adj.retouchSmooth || 0) * 0.01 + (adj.blemishRemoval || 0) * 0.008);
   const skinBlur = skinBlurAmount > 0 ? `blur(${Math.min(2, skinBlurAmount).toFixed(2)}px)` : '';
+  const hairTintHueMap: Record<string, string> = {
+    blonde: 'hue-rotate(28deg) saturate(1.22) brightness(1.06)',
+    pink: 'hue-rotate(-25deg) saturate(1.3)',
+    rose: 'hue-rotate(-25deg) saturate(1.25)',
+    cyan: 'hue-rotate(165deg) saturate(1.28)',
+    purple: 'hue-rotate(250deg) saturate(1.25)',
+    emerald: 'hue-rotate(115deg) saturate(1.25)',
+    auburn: 'hue-rotate(-12deg) saturate(1.35) brightness(0.95)',
+    midnight: 'saturate(0.65) contrast(1.12) brightness(0.88)',
+    ash: 'hue-rotate(180deg) saturate(0.8)',
+  };
   const hairTintFilter =
     adj.hairTint && adj.hairTint !== 'none'
-      ? `hue-rotate(${adj.hairTint === 'rose' ? -25 : adj.hairTint === 'blonde' ? 28 : adj.hairTint === 'ash' ? 180 : 120}deg) saturate(1.22)`
+      ? (hairTintHueMap[adj.hairTint] || 'hue-rotate(120deg) saturate(1.22)')
       : '';
 
   // HSL Color Channel shifts

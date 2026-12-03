@@ -4,6 +4,7 @@ import path from 'path';
 import zlib from 'zlib';
 import { db, type SessionRecord } from './database.ts';
 import { createRazorpayOrder, verifyPaymentSignature, verifyWebhookSignature } from './razorpay.ts';
+import { getSettings } from './settings.ts';
 import {
   IS_PROD_HTTPS,
   USER_COOKIE_NAME,
@@ -240,8 +241,8 @@ function getAuthenticatedUser(req: Request): User | null {
   return req.authUser || null;
 }
 
-function sanitizeUser(user: User): Omit<User, 'passwordHash'> {
-  const { passwordHash: _passwordHash, ...safe } = user;
+function sanitizeUser(user: User): Omit<User, 'passwordHash' | 'totpSecret'> {
+  const { passwordHash: _passwordHash, totpSecret: _totpSecret, ...safe } = user as User & { totpSecret?: string };
   return safe;
 }
 
@@ -295,6 +296,10 @@ export function createRateLimiter(options: RateLimiterOptions) {
     const record = requests.get(rawIp);
 
     if (!record || now > record.resetTime) {
+      if (requests.size >= 10000) {
+        const oldestKey = requests.keys().next().value;
+        if (oldestKey !== undefined) requests.delete(oldestKey);
+      }
       requests.set(rawIp, { count: 1, resetTime: now + windowMs });
       res.setHeader('X-RateLimit-Limit', max);
       res.setHeader('X-RateLimit-Remaining', max - 1);
@@ -350,10 +355,41 @@ const searchRateLimiter = createRateLimiter({
   message: 'Too many search requests. Please slow down.',
 });
 
+const orderRateLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  message: 'Too many payment order requests. Please try again shortly.',
+});
+
+const socialRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Too many social interactions. Please slow down.',
+});
+
 apiRouter.use(attachAuth);
 apiRouter.use(requireCsrf);
 apiRouter.use('/auth', authRateLimiter);
 apiRouter.use('/admin', adminRateLimiter);
+apiRouter.use('/orders', orderRateLimiter);
+apiRouter.use('/spots/:id/like', socialRateLimiter);
+apiRouter.use('/spots/:id/comments', socialRateLimiter);
+apiRouter.use('/spots/:id/react', socialRateLimiter);
+apiRouter.use('/users/:username/follow', socialRateLimiter);
+
+// Public non-secret runtime configuration flags
+apiRouter.get('/config', (_req: Request, res: Response) => {
+  const s = getSettings();
+  res.json({
+    acceptPayment: s.ACCEPT_PAYMENT,
+    debug: s.DEBUG,
+    maintenanceMode: s.MAINTENANCE_MODE,
+    allowNewClaims: s.ALLOW_NEW_CLAIMS,
+    allowRegistrations: s.ALLOW_REGISTRATIONS,
+    miniPopPriceINR: s.MINI_POP_PRICE_INR,
+    bigPopPriceINR: s.BIG_POP_PRICE_INR,
+  });
+});
 
 function getViewerIdentifier(req: Request): string | undefined {
   const user = getAuthenticatedUser(req);
@@ -363,7 +399,9 @@ function getViewerIdentifier(req: Request): string | undefined {
 // =================== REAL-TIME LIVE STREAM (SSE) ===================
 const liveClients = new Set<Response>();
 const userLiveClients = new Map<string, Set<Response>>();
+const ipLiveClients = new Map<string, Set<Response>>();
 const MAX_SSE_CLIENTS = 500;
+const MAX_SSE_PER_IP = 8;
 
 export function broadcastSpotEvent(
   event: 'spot_created' | 'spot_updated' | 'spot_deleted' | 'user_follow_updated',
@@ -437,6 +475,11 @@ function handleSseStream(req: Request, res: Response) {
   if (liveClients.size >= MAX_SSE_CLIENTS) {
     return res.status(503).json({ error: 'Live stream capacity reached' });
   }
+  const ipHash = getClientIpHash(req);
+  const ipSockets = ipLiveClients.get(ipHash) || new Set<Response>();
+  if (ipSockets.size >= MAX_SSE_PER_IP) {
+    return res.status(429).json({ error: 'Too many concurrent live stream connections' });
+  }
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -445,6 +488,8 @@ function handleSseStream(req: Request, res: Response) {
 
   res.write(`event: connected\ndata: {"status":"connected","timestamp":${Date.now()}}\n\n`);
   liveClients.add(res);
+  ipSockets.add(res);
+  ipLiveClients.set(ipHash, ipSockets);
 
   const authUser = getAuthenticatedUser(req);
   if (authUser) {
@@ -458,6 +503,13 @@ function handleSseStream(req: Request, res: Response) {
 
   req.on('close', () => {
     liveClients.delete(res);
+    const currentIpSockets = ipLiveClients.get(ipHash);
+    if (currentIpSockets) {
+      currentIpSockets.delete(res);
+      if (currentIpSockets.size === 0) {
+        ipLiveClients.delete(ipHash);
+      }
+    }
     if (authUser) {
       const userSockets = userLiveClients.get(authUser.id);
       if (userSockets) {
@@ -952,7 +1004,15 @@ apiRouter.post('/comments/:id/like', (req: Request, res: Response) => {
     if (!authUser) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    const updated = db.likeComment(req.params.id);
+    const existing = (db.getAllComments() || []).find(c => c.id === req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+    const visibleSpot = db.getPublicSpotForViewer(existing.spotId, authUser.id);
+    if (!visibleSpot || visibleSpot.isLocked) {
+      return res.status(visibleSpot ? 403 : 404).json({ error: visibleSpot ? 'Cannot interact with a locked Pop' : 'Spot not found' });
+    }
+    const updated = db.likeComment(req.params.id, authUser.id);
     if (updated) {
       res.json({ success: true, likesCount: updated.likesCount });
     } else {
@@ -1208,8 +1268,8 @@ apiRouter.get('/search', searchRateLimiter, (req: Request, res: Response) => {
           creatorMap.set(u.username.toLowerCase(), {
             username: u.username,
             displayName: u.displayName,
-            avatarUrl: u.avatarUrl,
-            bio: u.bio,
+            avatarUrl: u.isPrivate ? undefined : u.avatarUrl,
+            bio: u.isPrivate ? undefined : u.bio,
             spotCount: userSpots.length,
             totalViews: userSpots.reduce((acc, s) => acc + (s.viewsCount || 0), 0),
           });
@@ -1301,7 +1361,9 @@ apiRouter.get('/creators/:username', (req: Request, res: Response) => {
     const isFollowing = followStatus === 'accepted';
     const isRequested = followStatus === 'pending';
     const isLockedAccount = isPrivate && !isOwner && !isFollowing;
-    const avatarUrl = user?.avatarUrl || (isLockedAccount ? undefined : creatorSpots.find(s => !s.isLocked && s.content?.imageUrl)?.content?.imageUrl);
+    const avatarUrl = isLockedAccount
+      ? undefined
+      : (user?.avatarUrl || creatorSpots.find(s => !s.isLocked && s.content?.imageUrl)?.content?.imageUrl);
     const totalViews = isLockedAccount ? 0 : creatorSpots.reduce((sum, s) => sum + (s.viewsCount || 0), 0);
     const totalShares = isLockedAccount ? 0 : creatorSpots.reduce((sum, s) => sum + (s.sharesCount || 0), 0);
 
@@ -1315,8 +1377,8 @@ apiRouter.get('/creators/:username', (req: Request, res: Response) => {
         username,
         displayName,
         avatarUrl,
-        bio,
-        websiteUrl,
+        bio: isLockedAccount ? undefined : bio,
+        websiteUrl: isLockedAccount ? undefined : websiteUrl,
         category,
         isPrivate,
         createdAt,
@@ -1746,7 +1808,7 @@ function setAuthCookies(res: Response, cookieName: string, rawToken: string, csr
 }
 
 function clearAuthCookie(res: Response, cookieName: string, sameSite: 'Lax' | 'Strict') {
-  res.setHeader('Set-Cookie', buildCookieHeader(cookieName, '', {
+  res.append('Set-Cookie', buildCookieHeader(cookieName, '', {
     httpOnly: true,
     secure: IS_PROD_HTTPS,
     sameSite,
@@ -1770,6 +1832,9 @@ apiRouter.get('/auth/csrf', (req: Request, res: Response) => {
 
 apiRouter.post('/auth/register', (req: Request, res: Response) => {
   try {
+    if (!getSettings().ALLOW_REGISTRATIONS) {
+      return res.status(403).json({ error: 'New user registrations are currently disabled.' });
+    }
     const { email, username, displayName, password } = req.body;
     if (!email || !username || !displayName) {
       return res.status(400).json({ error: 'Display name, username, and email are required' });
@@ -1908,7 +1973,12 @@ apiRouter.post('/auth/logout', (req: Request, res: Response) => {
   if (rawToken) {
     db.deleteSessionByHash(hashToken(rawToken));
   }
+  const rawAdminToken = cookies[ADMIN_COOKIE_NAME];
+  if (rawAdminToken) {
+    db.deleteSessionByHash(hashToken(rawAdminToken));
+  }
   clearAuthCookie(res, USER_COOKIE_NAME, 'Lax');
+  clearAuthCookie(res, ADMIN_COOKIE_NAME, 'Strict');
   res.json({ success: true });
 });
 
@@ -2126,9 +2196,34 @@ apiRouter.post('/orders/create', async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'You must be logged in to claim a spot. Please sign in or create an account.' });
     }
 
+    const settings = getSettings();
+    if (settings.MAINTENANCE_MODE) {
+      return res.status(503).json({ error: 'SpotPop is currently in maintenance mode. Please try again shortly.' });
+    }
+    if (!settings.ALLOW_NEW_CLAIMS) {
+      return res.status(403).json({ error: 'New Pop claims are temporarily paused.' });
+    }
+
     const { productId, spotDraft, creatorName } = req.body;
     if (!productId || !PRODUCTS[productId as ProductTier]) {
       return res.status(400).json({ error: 'Invalid product selection' });
+    }
+
+    if (spotDraft?.content) {
+      if (typeof spotDraft.content.imageUrl === 'string' && spotDraft.content.imageUrl.trim() && !isSafeMediaUrl(spotDraft.content.imageUrl)) {
+        return res.status(400).json({ error: 'Invalid media URL. Only /uploads/ or https:// URLs are allowed.' });
+      }
+      if (typeof spotDraft.content.audio?.url === 'string' && spotDraft.content.audio.url.trim() && !isSafeMediaUrl(spotDraft.content.audio.url)) {
+        return res.status(400).json({ error: 'Invalid audio URL. Only /uploads/ or https:// URLs are allowed.' });
+      }
+      if (Array.isArray(spotDraft.content.layers)) {
+        for (const layer of spotDraft.content.layers) {
+          const layerUrl = layer?.src || layer?.imageUrl;
+          if (typeof layerUrl === 'string' && layerUrl.trim() && !isSafeMediaUrl(layerUrl)) {
+            return res.status(400).json({ error: 'Invalid layer media URL. Only /uploads/ or https:// URLs are allowed.' });
+          }
+        }
+      }
     }
 
     const tier = productId as ProductTier;
@@ -2136,6 +2231,32 @@ apiRouter.post('/orders/create', async (req: Request, res: Response) => {
     const userId = user.id;
 
     const orderId = `ord_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+
+    // Bypass payment gateway when ACCEPT_PAYMENT=false (for testing / staging)
+    if (!settings.ACCEPT_PAYMENT) {
+      const bypassOrder: Order = {
+        id: orderId,
+        userId,
+        productId: tier,
+        amountINR: 0,
+        currency: 'INR',
+        status: 'pending',
+        razorpayOrderId: `bypass_${orderId}`,
+        spotDraft: {
+          ...spotDraft,
+          creatorName: creatorName || spotDraft?.creatorName || 'Anonymous Pop',
+        },
+        createdAt: new Date().toISOString(),
+      };
+      db.addOrder(bypassOrder);
+      const finalized = finalizePaidOrder(bypassOrder, `bypass_pay_${orderId}`, 'bypass_testing');
+      return res.json({
+        bypassPayment: true,
+        order: finalized.order,
+        spot: finalized.spot,
+      });
+    }
+
     const rzpOrder = await createRazorpayOrder(orderId, tier);
 
     const order: Order = {
@@ -2178,6 +2299,9 @@ function finalizePaidOrder(order: Order, razorpayPaymentId: string, razorpaySign
     const existingSpot = order.allocatedSpotId ? db.getSpotByIdOrSlug(order.allocatedSpotId) || null : null;
     return { spot: existingSpot, order };
   }
+  if (order.status === 'refunded') {
+    return { spot: null, order };
+  }
 
   // Calculate non-overlapping coordinates on canvas using concurrency reservation lock
   const product = PRODUCTS[order.productId];
@@ -2201,9 +2325,9 @@ function finalizePaidOrder(order: Order, razorpayPaymentId: string, razorpaySign
 
   const safeImageUrl =
     order.productId === 'big_pop' &&
-    typeof draft.content?.imageUrl === 'string' &&
-    !draft.content?.removeImage &&
-    isSafeMediaUrl(draft.content.imageUrl)
+      typeof draft.content?.imageUrl === 'string' &&
+      !draft.content?.removeImage &&
+      isSafeMediaUrl(draft.content.imageUrl)
       ? draft.content.imageUrl
       : undefined;
 
@@ -2283,7 +2407,12 @@ function finalizePaidOrder(order: Order, razorpayPaymentId: string, razorpaySign
       photoAdjustments: draft.content?.photoAdjustments || undefined,
       layers: order.productId === 'mini_pop'
         ? []
-        : (Array.isArray(draft.content?.layers) ? draft.content.layers : []),
+        : (Array.isArray(draft.content?.layers)
+          ? draft.content.layers.filter((l: any) => {
+            const u = l?.src || l?.imageUrl;
+            return !u || typeof u !== 'string' || !u.trim() || isSafeMediaUrl(u);
+          })
+          : []),
       isCurvedText: draft.content?.isCurvedText || false,
       curveRadius: draft.content?.curveRadius,
       textStroke: draft.content?.textStroke,
@@ -2293,7 +2422,12 @@ function finalizePaidOrder(order: Order, razorpayPaymentId: string, razorpaySign
       letterSpacing: draft.content?.letterSpacing || 0,
       lineHeight: draft.content?.lineHeight,
       badgeColor: draft.content?.badgeColor,
-      audio: order.productId === 'big_pop' ? draft.content?.audio : undefined,
+      audio:
+        order.productId === 'big_pop' &&
+          draft.content?.audio &&
+          (!draft.content.audio.url || isSafeMediaUrl(draft.content.audio.url))
+          ? draft.content.audio
+          : undefined,
     },
     createdAt: new Date().toISOString(),
     status: 'published',
@@ -2369,6 +2503,17 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
       return res.json({ success: true, spot: existingSpot, order });
     }
 
+    if (order.status === 'refunded') {
+      return res.status(409).json({ error: 'Order has been refunded and cannot be fulfilled' });
+    }
+
+    const duplicatePaymentOrder = db.getOrders().find(
+      o => o.id !== order.id && o.status === 'paid' && o.razorpayPaymentId === razorpayPaymentId
+    );
+    if (duplicatePaymentOrder) {
+      return res.status(409).json({ error: 'Payment ID has already been claimed by another order' });
+    }
+
     const isValid = verifyPaymentSignature({
       razorpayOrderId,
       razorpayPaymentId,
@@ -2391,6 +2536,8 @@ apiRouter.post('/orders/verify', (req: Request, res: Response) => {
   }
 });
 
+const processedWebhookEvents = new Set<string>();
+
 // Razorpay server-to-server webhook reconciliation (CSRF-exempt, HMAC-SHA256 verified)
 apiRouter.post('/webhooks/razorpay', (req: Request, res: Response) => {
   try {
@@ -2398,10 +2545,25 @@ apiRouter.post('/webhooks/razorpay', (req: Request, res: Response) => {
       ? req.headers['x-razorpay-signature'].trim()
       : '';
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || '';
-    const rawBody = req.rawBody ?? JSON.stringify(req.body || {});
+    if (!Buffer.isBuffer(req.rawBody)) {
+      return res.status(400).json({ error: 'Raw webhook body required for signature verification' });
+    }
 
-    if (!webhookSecret || !sig || !verifyWebhookSignature(rawBody, sig, webhookSecret)) {
+    if (!webhookSecret || !sig || !verifyWebhookSignature(req.rawBody, sig, webhookSecret)) {
       return res.status(400).json({ error: 'Invalid webhook signature' });
+    }
+
+    const eventId = typeof req.headers['x-razorpay-event-id'] === 'string'
+      ? req.headers['x-razorpay-event-id'].trim()
+      : '';
+    if (eventId) {
+      if (processedWebhookEvents.has(eventId)) {
+        return res.json({ received: true, duplicate: true });
+      }
+      if (processedWebhookEvents.size >= 10000) {
+        processedWebhookEvents.clear();
+      }
+      processedWebhookEvents.add(eventId);
     }
 
     const event = req.body?.event;
@@ -2413,8 +2575,53 @@ apiRouter.post('/webhooks/razorpay', (req: Request, res: Response) => {
 
       if (razorpayOrderId) {
         const order = db.getOrders().find(o => o.razorpayOrderId === razorpayOrderId);
-        if (order && order.status !== 'paid') {
-          finalizePaidOrder(order, razorpayPaymentId, sig);
+        if (order && (order.status === 'pending' || order.status === 'failed')) {
+          const expectedPaise = PRODUCTS[order.productId]?.pricePaise;
+          const paidAmount = paymentEntity?.amount ?? orderEntity?.amount;
+          const paidCurrency = (paymentEntity?.currency || orderEntity?.currency || '').toUpperCase();
+          const paymentStatusValid = event !== 'payment.captured' || paymentEntity?.status === 'captured';
+          const duplicatePayment = razorpayPaymentId
+            ? db.getOrders().some(o => o.id !== order.id && o.status === 'paid' && o.razorpayPaymentId === razorpayPaymentId)
+            : false;
+
+          if (
+            paymentStatusValid &&
+            paidAmount === expectedPaise &&
+            paidCurrency === 'INR' &&
+            !duplicatePayment
+          ) {
+            finalizePaidOrder(order, razorpayPaymentId, sig);
+          } else {
+            console.warn('[Webhook] Rejected mismatched or duplicate payment payload for order:', order.id);
+          }
+        }
+      }
+    } else if (event === 'payment.failed') {
+      const paymentEntity = req.body?.payload?.payment?.entity;
+      const razorpayOrderId = paymentEntity?.order_id;
+      if (razorpayOrderId) {
+        const order = db.getOrders().find(o => o.razorpayOrderId === razorpayOrderId);
+        if (order && order.status === 'pending') {
+          db.updateOrder(order.id, { status: 'failed' });
+        }
+      }
+    } else if (event === 'refund.processed' || event === 'refund.created') {
+      const refundEntity = req.body?.payload?.refund?.entity;
+      const paymentEntity = req.body?.payload?.payment?.entity;
+      const paymentId = refundEntity?.payment_id || paymentEntity?.id;
+      const razorpayOrderId = paymentEntity?.order_id;
+      const order = db.getOrders().find(
+        o => (razorpayOrderId && o.razorpayOrderId === razorpayOrderId) ||
+          (paymentId && o.razorpayPaymentId === paymentId)
+      );
+      if (order && order.status !== 'refunded') {
+        db.updateOrder(order.id, { status: 'refunded' });
+        if (order.allocatedSpotId) {
+          const spot = db.getSpotByIdOrSlug(order.allocatedSpotId);
+          if (spot) {
+            db.updateSpot(spot.id, { status: 'hidden' });
+            broadcastSpotEvent('spot_deleted', { id: spot.id, stats: db.getStats() });
+          }
         }
       }
     }
@@ -3328,6 +3535,10 @@ apiRouter.put('/admin/orders/:id', requireAdmin, (req: Request, res: Response) =
   try {
     const { id } = req.params;
     const { status } = req.body;
+    const ALLOWED_ORDER_STATUSES = ['pending', 'paid', 'failed', 'refunded'];
+    if (status && !ALLOWED_ORDER_STATUSES.includes(status)) {
+      return res.status(400).json({ error: 'Invalid order status' });
+    }
     const updates: Partial<Order> = {};
     if (status) updates.status = status;
 

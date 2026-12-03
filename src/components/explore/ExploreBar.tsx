@@ -18,6 +18,8 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
   const [spots, setSpots] = useState<Spot[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   // Fetch explore spots from backend
   useEffect(() => {
@@ -25,6 +27,7 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
 
     let cancelled = false;
     setLoading(true);
+    setFetchError(null);
 
     api.getExploreSpots({
       sort: activeSort,
@@ -40,7 +43,10 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
         }
       })
       .catch((err) => {
-        if (!cancelled) console.error('Explore fetch failed', err);
+        if (!cancelled) {
+          console.error('Explore fetch failed', err);
+          setFetchError('Could not load Explore spots. Please try again.');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -49,7 +55,7 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
     return () => {
       cancelled = true;
     };
-  }, [isExpanded, activeSort, activeTier, activeCategory, activeTime]);
+  }, [isExpanded, activeSort, activeTier, activeCategory, activeTime, retryTick]);
 
   // Real-time synchronization when global canvas events fire
   useEffect(() => {
@@ -189,6 +195,17 @@ export const ExploreBar: React.FC<ExploreBarProps> = ({ onSelectSpot }) => {
               <div className="py-12 text-center text-slate-400 text-sm flex flex-col items-center justify-center gap-2">
                 <span className="w-5 h-5 rounded-full border-2 border-[#FF2E93] border-t-transparent animate-spin" />
                 <span>Loading spots...</span>
+              </div>
+            ) : fetchError ? (
+              <div className="py-10 text-center text-slate-300 text-sm flex flex-col items-center gap-3">
+                <span>{fetchError}</span>
+                <button
+                  type="button"
+                  onClick={() => setRetryTick(t => t + 1)}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer"
+                >
+                  Retry
+                </button>
               </div>
             ) : spots.length === 0 ? (
               <div className="py-12 text-center text-slate-500 text-sm">

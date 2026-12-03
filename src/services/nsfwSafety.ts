@@ -1,5 +1,3 @@
-import type { NSFWJS, PredictionType } from 'nsfwjs';
-
 export interface SafetyFilterConfig {
   pornThreshold: number;
   hentaiThreshold: number;
@@ -23,59 +21,24 @@ export interface SafetyCheckResult {
   topPrediction?: { className: string; probability: number };
 }
 
-// In-memory model cache so MobileNetV2 is loaded only once across uploads
-let cachedModel: NSFWJS | null = null;
-let modelLoadingPromise: Promise<NSFWJS> | null = null;
+const MAX_CLIENT_UPLOAD_BYTES = 16 * 1024 * 1024;
+const MAX_CLIENT_DIMENSION = 4096;
+const BLOCKED_MIME_TYPES = new Set(['image/svg+xml', 'text/html', 'application/javascript']);
 
-/**
- * Lazy loads and caches the lightweight MobileNetV2 NSFWJS model in the user's browser.
- * Only downloaded when the user selects an image for upload.
- */
-export async function getNSFWModel(): Promise<NSFWJS> {
-  if (cachedModel) {
-    return cachedModel;
-  }
-
-  if (modelLoadingPromise) {
-    return modelLoadingPromise;
-  }
-
-  modelLoadingPromise = (async () => {
-    try {
-      // Dynamic import ensures NSFWJS & TensorFlow.js are not in the main bundle
-      const nsfw = await import('nsfwjs');
-      // Load lightweight MobileNetV2 model
-      const model = await nsfw.load();
-      cachedModel = model;
-      return model;
-    } catch (err) {
-      console.error('Failed to load NSFWJS model:', err);
-      modelLoadingPromise = null;
-      throw err;
-    }
-  })();
-
-  return modelLoadingPromise;
-}
-
-/**
- * Creates an in-memory HTMLImageElement from a File, Blob, or Data/HTTP URL
- */
-function loadImageElement(source: File | Blob | string): Promise<HTMLImageElement> {
+function loadImageDimensions(source: File | Blob | string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-
     let objectUrl: string | null = null;
 
     img.onload = () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      resolve(img);
+      resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
     };
 
-    img.onerror = (e) => {
+    img.onerror = () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      reject(new Error('Failed to load image for safety inspection'));
+      reject(new Error('Failed to decode image for pre-upload validation'));
     };
 
     if (source instanceof File || source instanceof Blob) {
@@ -90,96 +53,54 @@ function loadImageElement(source: File | Blob | string): Promise<HTMLImageElemen
 }
 
 /**
- * Performs local client-side safety classification using NSFWJS (MobileNetV2).
- *
- * Rules:
- * 1. Reject high-confidence Porn (>= 0.55) or Hentai (>= 0.55)
- * 2. Reject combined adult probability (Porn + Hentai >= 0.65)
- * 3. Configurable Sexy threshold: Only reject if Sexy >= 0.88 AND safe categories (Neutral/Drawing) < 0.30
- * 4. Safe drawings, artwork, anime, beach photos and portraits are preserved.
+ * Lightweight client-side pre-upload validation (format, size, dimensions).
+ * Avoids downloading ~25MB of TensorFlow.js/MobileNetV2 model shards into the browser.
+ * Authoritative format & safety validation is enforced server-side on /api/upload.
  */
 export async function checkImageSafety(
   source: File | Blob | string,
-  config: SafetyFilterConfig = DEFAULT_SAFETY_CONFIG
+  _config: SafetyFilterConfig = DEFAULT_SAFETY_CONFIG
 ): Promise<SafetyCheckResult> {
   try {
-    const [model, imgElement] = await Promise.all([
-      getNSFWModel(),
-      loadImageElement(source),
-    ]);
-
-    const predictions: PredictionType[] = await model.classify(imgElement);
-
-    const scores: Record<string, number> = {
-      Porn: 0,
-      Hentai: 0,
-      Sexy: 0,
-      Neutral: 0,
-      Drawing: 0,
-    };
-
-    for (const pred of predictions) {
-      scores[pred.className] = pred.probability;
+    if (source instanceof File || source instanceof Blob) {
+      if (source.size === 0) {
+        return { safe: false, reason: 'Selected image file is empty.', predictions: [] };
+      }
+      if (source.size > MAX_CLIENT_UPLOAD_BYTES) {
+        return { safe: false, reason: 'Image exceeds 16 MB size limit.', predictions: [] };
+      }
+      if (source.type && BLOCKED_MIME_TYPES.has(source.type.toLowerCase())) {
+        return { safe: false, reason: 'SVG and executable image types are not permitted.', predictions: [] };
+      }
+      // HEIC/HEIF files may not decode natively in Chromium <img> before server/heic2any conversion
+      const isHeic =
+        source.type === 'image/heic' ||
+        source.type === 'image/heif' ||
+        (source instanceof File && /\.(heic|heif)$/i.test(source.name));
+      if (isHeic) {
+        return { safe: true, predictions: [] };
+      }
     }
 
-    const pornScore = scores.Porn || 0;
-    const hentaiScore = scores.Hentai || 0;
-    const sexyScore = scores.Sexy || 0;
-    const neutralScore = scores.Neutral || 0;
-    const drawingScore = scores.Drawing || 0;
-    const safeScore = neutralScore + drawingScore;
-    const adultScore = pornScore + hentaiScore + sexyScore;
-
-    const topPrediction = predictions.reduce((prev, current) =>
-      current.probability > prev.probability ? current : prev
-    );
-
-    // Rule 1: Explicit Pornography / Genitalia / Sexual Acts (>= 60%, or >= 50% when dominant over swimwear/sexy)
-    if (pornScore >= 0.60 || (pornScore >= 0.50 && pornScore > sexyScore)) {
+    const { width, height } = await loadImageDimensions(source);
+    if (width <= 0 || height <= 0) {
+      return { safe: false, reason: 'Image has invalid dimensions.', predictions: [] };
+    }
+    if (width > MAX_CLIENT_DIMENSION || height > MAX_CLIENT_DIMENSION) {
       return {
         safe: false,
-        reason: 'This image could not be uploaded because it appears to contain explicit content or nudity. Please choose another photo or artwork.',
-        predictions,
-        topPrediction,
+        reason: `Image dimensions (${width}x${height}) exceed maximum ${MAX_CLIENT_DIMENSION}x${MAX_CLIENT_DIMENSION}px.`,
+        predictions: [],
       };
     }
 
-    // Rule 2: Explicit Animated / Illustrated Adult Content (>= 55%)
-    if (hentaiScore >= 0.55) {
-      return {
-        safe: false,
-        reason: 'This image could not be uploaded because it appears to contain sensitive or adult artwork. Please choose another image.',
-        predictions,
-        topPrediction,
-      };
-    }
-
-    // Rule 3: Combined Explicit (Porn + Hentai >= 65%)
-    if (pornScore + hentaiScore >= 0.65) {
-      return {
-        safe: false,
-        reason: 'This image could not be uploaded because it appears to contain adult content. Please choose another photo or artwork.',
-        predictions,
-        topPrediction,
-      };
-    }
-
-    // Note: Shirtless male photos, gym selfies, fitness modelling, and swimwear
-    // have high 'Sexy' scores and moderate ambiguous skin scores, which are allowed on SpotPop.
-
-    // Image is safe!
+    return { safe: true, predictions: [] };
+  } catch (err) {
+    console.warn('Pre-upload image validation warning:', err);
     return {
-      safe: true,
-      predictions,
-      topPrediction,
-    };
-  } catch (err: any) {
-    console.warn('NSFW check warning:', err);
-    // Fail-open with warning if model encounters an unreadable format
-    return {
-      safe: true,
+      safe: false,
+      reason: 'Could not verify this image file. Please select a valid JPG, PNG, WebP, or GIF image.',
       predictions: [],
     };
   }
 }
-

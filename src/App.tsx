@@ -54,6 +54,8 @@ export function App() {
   // Main Data States
   const [spots, setSpots] = useState<Spot[]>([]);
   const [stats, setStats] = useState<CanvasStats | null>(null);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [canvasLoadError, setCanvasLoadError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
 
@@ -105,6 +107,7 @@ export function App() {
   // Fetch Spots and Stats on Mount
   const loadCanvasData = useCallback(async () => {
     try {
+      setCanvasLoadError(null);
       const data = await api.getSpots();
       setSpots(data.spots || []);
       setStats(data.stats || null);
@@ -145,25 +148,26 @@ export function App() {
       }
     } catch (e) {
       console.error('Failed to load spots', e);
+      setCanvasLoadError('Unable to load the SpotPop canvas right now.');
+    } finally {
+      setIsInitialLoading(false);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     const initSessionAndCanvas = async () => {
-      try {
-        const res = await api.getMe();
-        if (!cancelled && res?.user) {
-          setCurrentUser(res.user);
-        }
-      } catch {
-        if (!cancelled) {
+      const [meResult] = await Promise.allSettled([
+        api.getMe(),
+        loadCanvasData(),
+      ]);
+      if (!cancelled) {
+        if (meResult.status === 'fulfilled' && meResult.value?.user) {
+          setCurrentUser(meResult.value.user);
+        } else if (meResult.status === 'rejected') {
           setCurrentUser(null);
           setAuthToken(null);
         }
-      }
-      if (!cancelled) {
-        await loadCanvasData();
       }
     };
     initSessionAndCanvas();
@@ -282,14 +286,16 @@ export function App() {
 
     connectLiveStream();
 
-    // Visibility-aware smart background refresh fallback (60s safety net; primary updates arrive via SSE)
+    // Visibility-aware smart background refresh fallback (5-minute safety net; primary updates arrive via SSE)
+    let lastBackgroundSync = Date.now();
     const handleVisibilitySync = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && Date.now() - lastBackgroundSync > 120000) {
+        lastBackgroundSync = Date.now();
         loadCanvasData();
       }
     };
 
-    pollInterval = setInterval(handleVisibilitySync, 60000);
+    pollInterval = setInterval(handleVisibilitySync, 300000);
     document.addEventListener('visibilitychange', handleVisibilitySync);
 
     return () => {
@@ -546,6 +552,46 @@ export function App() {
         currentUser={currentUser}
         pendingRequestsCount={pendingFriendRequestsCount}
       />
+
+      {/* Initial Canvas Loading / Error Overlay */}
+      {isInitialLoading && spots.length === 0 && (
+        <div className="fixed inset-0 z-15 pointer-events-none flex items-center justify-center">
+          <div className="px-4 py-2.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-xs text-slate-200 flex items-center gap-2.5 shadow-xl">
+            <span className="w-4 h-4 rounded-full border-2 border-[#FF2E93] border-t-transparent animate-spin" />
+            <span>Loading SpotPop canvas...</span>
+          </div>
+        </div>
+      )}
+      {canvasLoadError && spots.length === 0 && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="max-w-sm w-full rounded-2xl bg-[#12141F] border border-white/15 p-5 text-center shadow-2xl">
+            <p className="text-sm font-semibold text-white">{canvasLoadError}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setIsInitialLoading(true);
+                loadCanvasData();
+              }}
+              className="mt-4 px-4 py-2 rounded-xl bg-gradient-to-r from-[#FF2E93] to-purple-600 text-white text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Live Social Notification Toast */}
+      {liveNotificationToast && (
+        <div
+          key={liveNotificationToast.id}
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-black/85 backdrop-blur-md border border-[#FF2E93]/40 text-white text-xs font-semibold shadow-2xl flex items-center gap-2"
+        >
+          <span className="w-2 h-2 rounded-full bg-[#FF2E93] animate-pulse" />
+          <span>{liveNotificationToast.message}</span>
+        </div>
+      )}
 
       {/* Footer Branding (Logo + Text) & Policy Links */}
       <div className="fixed bottom-2 left-4 z-20 hidden md:flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/10 text-[11px] text-slate-400 shadow-lg select-none">

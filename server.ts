@@ -1,3 +1,4 @@
+import './server/settings.ts';
 import express from 'express';
 import fs from 'fs';
 import http from 'http';
@@ -97,7 +98,7 @@ async function startServer() {
     }
     const audioDir = path.resolve(uploadsPath, 'audio');
     const audioPath = path.resolve(audioDir, cleanFile);
-    if (!audioPath.startsWith(audioDir)) {
+    if (!audioPath.startsWith(audioDir + path.sep)) {
       return res.status(400).json({ error: 'Access denied' });
     }
     if (fs.existsSync(audioPath)) {
@@ -156,7 +157,7 @@ async function startServer() {
     }
     const imagesDir = path.resolve(uploadsPath, 'images');
     const requestedPath = path.resolve(imagesDir, hash, cleanFile);
-    if (!requestedPath.startsWith(imagesDir)) {
+    if (!requestedPath.startsWith(imagesDir + path.sep)) {
       return res.status(400).json({ error: 'Access denied' });
     }
     if (fs.existsSync(requestedPath)) {
@@ -215,8 +216,11 @@ async function startServer() {
   }));
   app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 
-  // API router
+  // API router & JSON 404 fallback for unmatched /api/* paths
   app.use('/api', apiRouter);
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
 
   // Dynamic OpenGraph SSR Crawler Interception Middleware
   // Intercepts social platform crawlers (WhatsApp, Facebook, Twitter/X, Telegram, etc.)
@@ -400,10 +404,14 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    // In production, serve dist assets
+    // In production, serve dist assets with immutable caching for hashed /assets/*
     const distPath = path.resolve(__dirname, 'dist');
+    app.use('/assets', express.static(path.resolve(distPath, 'assets'), {
+      maxAge: '1y',
+      immutable: true,
+    }));
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }

@@ -109,16 +109,21 @@ export class AudioService {
       throw new Error('Invalid audio asset: buffer headers do not match recognized audio formats (WebM, OGG, MP3, M4A, WAV).');
     }
 
-    // Determine clean file extension
+    // Determine clean file extension and canonical MIME type
     let ext = '.webm';
+    let canonicalMime = 'audio/webm';
     if (mimeType.includes('mp4') || mimeType.includes('m4a') || mimeType.includes('aac')) {
       ext = '.m4a';
+      canonicalMime = 'audio/mp4';
     } else if (mimeType.includes('ogg')) {
       ext = '.ogg';
+      canonicalMime = 'audio/ogg';
     } else if (mimeType.includes('mpeg') || mimeType.includes('mp3')) {
       ext = '.mp3';
+      canonicalMime = 'audio/mpeg';
     } else if (mimeType.includes('wav')) {
       ext = '.wav';
+      canonicalMime = 'audio/wav';
     }
 
     // Generate unique content hash
@@ -134,7 +139,7 @@ export class AudioService {
       url: `/uploads/audio/${storageKey}`,
       storageKey,
       duration: roundedDuration,
-      mimeType: mimeType || 'audio/webm',
+      mimeType: canonicalMime,
       size: buffer.length,
       type: type || 'voice',
     };

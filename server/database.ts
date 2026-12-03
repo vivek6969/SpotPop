@@ -7,6 +7,7 @@ import { SpatialIndex } from './spatialIndex.ts';
 import { imageService } from './imageService.ts';
 import { audioService } from './audioService.ts';
 import { hashPassword, validatePasswordStrength } from './security.ts';
+import { getSettings } from './settings.ts';
 
 export interface SessionRecord {
   id: string;
@@ -126,14 +127,53 @@ class Database {
   }
 
   private bootstrapAdminFromEnv(data: DatabaseSchema): boolean {
-    const hasAdmin = data.users.some(u => u.role === 'admin');
-    if (hasAdmin) return false;
+    const existingAdmin = data.users.find(u => u.role === 'admin');
+    const settings = getSettings();
 
-    const username = process.env.SPOTPOP_ADMIN_USERNAME?.trim();
-    const email = process.env.SPOTPOP_ADMIN_EMAIL?.trim();
-    const password = process.env.SPOTPOP_ADMIN_PASSWORD;
-    const passwordHashEnv = process.env.SPOTPOP_ADMIN_PASSWORD_HASH?.trim();
-    const totpSecret = process.env.SPOTPOP_ADMIN_TOTP_SECRET?.trim() || undefined;
+    if (existingAdmin && !settings.SPOTPOP_ADMIN_SYNC_ON_BOOT) return false;
+
+    const username = settings.SPOTPOP_ADMIN_USERNAME;
+    const email = settings.SPOTPOP_ADMIN_EMAIL;
+    const password = settings.SPOTPOP_ADMIN_PASSWORD;
+    const passwordHashEnv = settings.SPOTPOP_ADMIN_PASSWORD_HASH;
+    const totpSecret = settings.SPOTPOP_ADMIN_TOTP_SECRET || undefined;
+
+    if (existingAdmin && settings.SPOTPOP_ADMIN_SYNC_ON_BOOT) {
+      let changed = false;
+      if (username && existingAdmin.username !== username) {
+        existingAdmin.username = username;
+        changed = true;
+      }
+      if (email && existingAdmin.email !== email.toLowerCase()) {
+        existingAdmin.email = email.toLowerCase();
+        changed = true;
+      }
+      if (passwordHashEnv) {
+        existingAdmin.passwordHash = passwordHashEnv;
+        changed = true;
+      } else if (password) {
+        if (settings.DEBUG && settings.NODE_ENV !== 'production') {
+          existingAdmin.passwordHash = hashPassword(password);
+          changed = true;
+        } else {
+          const strength = validatePasswordStrength(password, true);
+          if (strength.valid) {
+            existingAdmin.passwordHash = hashPassword(password);
+            changed = true;
+          } else {
+            console.error(`[Security] SPOTPOP_ADMIN_PASSWORD failed strength check: ${strength.error}`);
+          }
+        }
+      }
+      if (totpSecret && existingAdmin.totpSecret !== totpSecret) {
+        existingAdmin.totpSecret = totpSecret;
+        changed = true;
+      }
+      if (changed) {
+        console.log(`[Security] Synced admin account "${existingAdmin.username}" from .env settings.`);
+      }
+      return changed;
+    }
 
     if (!username || !email || (!password && !passwordHashEnv)) {
       const msg =
@@ -302,7 +342,7 @@ class Database {
     }
     this.pendingDirty = false;
     try {
-      const payload = JSON.stringify(data || this.data, null, 2);
+      const payload = JSON.stringify(data || this.data);
       const tmpFile = `${DB_FILE}.tmp.${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       fs.writeFileSync(tmpFile, payload, 'utf-8');
       let committed = false;
@@ -315,18 +355,18 @@ class Database {
           if (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY') {
             try {
               fs.copyFileSync(tmpFile, DB_FILE);
-              try { fs.unlinkSync(tmpFile); } catch {}
+              try { fs.unlinkSync(tmpFile); } catch { }
               committed = true;
             } catch (copyErr: any) {
               if (attempt < 4) {
                 const sleepUntil = Date.now() + 15;
                 while (Date.now() < sleepUntil) { /* spin-wait for handle release */ }
               } else {
-                try { fs.unlinkSync(tmpFile); } catch {}
+                try { fs.unlinkSync(tmpFile); } catch { }
               }
             }
           } else {
-            try { fs.unlinkSync(tmpFile); } catch {}
+            try { fs.unlinkSync(tmpFile); } catch { }
             throw renameErr;
           }
         }
@@ -431,6 +471,7 @@ class Database {
       ...s,
       creatorName: resolvedCreator,
       isLocked: true,
+      likedUserIds: [],
       title: undefined,
       description: undefined,
       location: undefined,
@@ -476,13 +517,12 @@ class Database {
     const creatorNorm = resolvedCreator.toLowerCase().replace(/[^a-z0-9]/g, '');
     const isOwner = Boolean(
       rawViewer &&
-      (
-        (s.ownerId && viewerId && s.ownerId.toLowerCase() === viewerId) ||
-        (s.ownerId && viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`) ||
-        (creatorNorm && creatorNorm === viewerNorm) ||
-        resolvedCreator.toLowerCase() === viewerUsername ||
-        resolvedCreator.toLowerCase() === viewerId
-      )
+      (s.ownerId
+        ? ((viewerId && s.ownerId.toLowerCase() === viewerId) ||
+          (viewerNorm && s.ownerId.toLowerCase() === `usr_${viewerNorm}`))
+        : ((creatorNorm && creatorNorm === viewerNorm) ||
+          resolvedCreator.toLowerCase() === viewerUsername ||
+          resolvedCreator.toLowerCase() === viewerId))
     );
 
     if (s.visibility === 'private') {
@@ -990,15 +1030,21 @@ class Database {
     return comment;
   }
 
-  likeComment(commentId: string): Comment | null {
+  likeComment(commentId: string, userId?: string): Comment | null {
     this.data.comments = this.data.comments || [];
     const comment = this.data.comments.find(c => c.id === commentId);
-    if (comment) {
-      comment.likesCount = (comment.likesCount || 0) + 1;
-      this.save();
-      return comment;
+    if (!comment) return null;
+    if (userId) {
+      const likedIds = (comment as Comment & { likedUserIds?: string[] }).likedUserIds || [];
+      if (likedIds.includes(userId)) {
+        return comment;
+      }
+      likedIds.push(userId);
+      (comment as Comment & { likedUserIds?: string[] }).likedUserIds = likedIds;
     }
-    return null;
+    comment.likesCount = (comment.likesCount || 0) + 1;
+    this.save();
+    return comment;
   }
 
   addReaction(spotId: string, emoji: string): { spot: Spot; reactions: Record<string, number> } | null {
@@ -2009,10 +2055,15 @@ class Database {
     const userId = (user?.id || `usr_${username}`).toLowerCase();
     const displayName = (user?.displayName || username).toLowerCase();
 
-    // 1. Users this person follows or requested to follow
-    const followingRelations = (this.data.follows || []).filter(
-      f => f.followerId.toLowerCase() === userId.toLowerCase() || f.followerId.toLowerCase() === username
-    );
+    // 1. Accepted users this person follows (or public users when pending)
+    const followingRelations = (this.data.follows || []).filter(f => {
+      if (f.followerId.toLowerCase() !== userId.toLowerCase() && f.followerId.toLowerCase() !== username) {
+        return false;
+      }
+      if (f.status === 'accepted' || !f.status) return true;
+      const target = this.getUserById(f.followingId) || this.getUserByUsername(f.followingId);
+      return Boolean(target && !target.isPrivate);
+    });
     const followingIds = new Set(followingRelations.map(f => f.followingId.toLowerCase()));
     const followingUsernames = new Set<string>();
     for (const fId of followingIds) {
@@ -2021,9 +2072,11 @@ class Database {
       followingUsernames.add(fId.replace(/^usr_/, '').toLowerCase());
     }
 
-    // 2. Users following this person
+    // 2. Accepted users following this person
     const followerRelations = (this.data.follows || []).filter(
-      f => f.followingId.toLowerCase() === userId.toLowerCase() || f.followingId.toLowerCase() === username
+      f =>
+        (f.status === 'accepted' || !f.status) &&
+        (f.followingId.toLowerCase() === userId.toLowerCase() || f.followingId.toLowerCase() === username)
     );
     const followerIds = new Set(followerRelations.map(f => f.followerId.toLowerCase()));
     const followerUsernames = new Set<string>();
@@ -2042,7 +2095,7 @@ class Database {
     for (const s of this.data.spots) {
       if (
         (s.ownerId && s.ownerId.toLowerCase() === userId) ||
-        (s.creatorName && s.creatorName.toLowerCase() === username)
+        (!s.ownerId && s.creatorName && s.creatorName.toLowerCase() === username)
       ) {
         userOwnedSpotIds.add(s.id);
       }
@@ -2076,7 +2129,6 @@ class Database {
       if (act.spotId === 'network') {
         if (
           msg.includes(`@${username}`) ||
-          msg.includes(displayName) ||
           creator === username
         ) {
           return true;

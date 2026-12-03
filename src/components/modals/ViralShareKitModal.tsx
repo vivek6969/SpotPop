@@ -27,8 +27,6 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
   onClose,
   spot,
 }) => {
-  if (!isOpen) return null;
-
   const [activeFormat, setActiveFormat] = useState<ShareFormat>('story');
   const [copiedLink, setCopiedLink] = useState(false);
   const [isGeneratingDownload, setIsGeneratingDownload] = useState(false);
@@ -42,7 +40,7 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
 
   // Pre-generate QR Code data URL when toggled
   useEffect(() => {
-    if (includeQRCode && !qrDataUrl) {
+    if (isOpen && includeQRCode && !qrDataUrl) {
       QRCode.toDataURL(publicUrl, {
         width: 240,
         margin: 1,
@@ -51,7 +49,9 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
         .then((url) => setQrDataUrl(url))
         .catch((err) => console.warn('QR Code generation error:', err));
     }
-  }, [includeQRCode, publicUrl, qrDataUrl]);
+  }, [isOpen, includeQRCode, publicUrl, qrDataUrl]);
+
+  if (!isOpen) return null;
 
   // Record share event
   const trackShare = () => {
@@ -646,7 +646,7 @@ export const ViralShareKitModal: React.FC<ViralShareKitModalProps> = ({
         </div>
 
         {/* Footer Action Buttons */}
-        <div className="p-4 border-t border-white/10 bg-black/40 grid grid-cols-3 gap-2">
+        <div className="p-4 border-t border-white/10 bg-black/40 grid grid-cols-1 sm:grid-cols-3 gap-2">
           {/* Download PNG */}
           <button
             onClick={handleDownloadImage}

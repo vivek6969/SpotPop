@@ -1341,6 +1341,18 @@ export const CreateSpotModal: React.FC<CreateSpotModalProps> = ({
         token: authToken || undefined,
       });
 
+      if (orderRes.bypassPayment && orderRes.spot) {
+        confetti({
+          particleCount: 120,
+          spread: 80,
+          origin: { y: 0.6 },
+          colors: ['#FF2E93', '#FFE600', '#00F0FF', '#7928CA'],
+        });
+        onSuccess(orderRes.spot);
+        onClose();
+        return;
+      }
+
       const hasLiveRazorpay =
         typeof (window as any).Razorpay === 'function' &&
         Boolean(orderRes.razorpayConfig?.keyId);

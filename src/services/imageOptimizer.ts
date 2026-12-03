@@ -120,6 +120,9 @@ export async function prepareImageForUpload(file: File): Promise<OptimizedImageR
     if (!ctx) throw new Error('Could not create canvas 2D context');
 
     ctx.drawImage(imgSource, 0, 0, targetWidth, targetHeight);
+    if ('close' in imgSource && typeof imgSource.close === 'function') {
+      imgSource.close();
+    }
 
     const preserveAlpha =
       file.type === 'image/png' ||
